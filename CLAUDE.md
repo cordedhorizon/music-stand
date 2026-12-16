@@ -7,6 +7,7 @@ A phone-first sheet music reader for playing gigs. It is an offline web app (PWA
 - **No music in the repo.** It is public. PDFs are added on the phone and stay on the device. Never commit PDFs, page renders or screenshots of real parts.
 - **Ask before changing behaviour the owner didn't ask for.** The owner gives feedback in numbered rounds after trying it on the phone. Make what was asked, keep everything else as it is.
 - Pushing to `main` deploys to the live app (Pages builds in about a minute). For anything risky, push a test copy to `beta/` first (see Testing), let the owner try it, then fold it into the root and delete `beta/`.
+- **Bump `APP_VERSION` (by 1) and `APP_DATE` near the top of the script in `index.html` on every push to `main`.** The owner reads it at the bottom of the Settings tab to tell that an update reached the phone.
 - Plain, short wording in the UI. Setting names describe what happens to the music, not the mechanics.
 
 ## Files
@@ -33,13 +34,12 @@ A phone-first sheet music reader for playing gigs. It is an offline web app (PWA
 - State object `R` (song, part, set queue, pages, current page, zoom, mode).
 - One page shown at a time. Pinch zoom stops where the fingers lift (no settle). Two-finger double tap or the Reset zoom button goes back to default zoom.
 - Turns: swipe by default; tap zones at the screen edges (`TZ=.18`); Bluetooth pedals send arrow or page keys. When zoomed past the screen, a turn scrolls down the same page first (full or half screen, the "Scrolling through a zoomed-in page" setting).
-- Menu: `.chromeoff` on `#reader` hides the bars. Double tap (or single tap, per setting) toggles it. Taps on the edge zones never toggle it.
+- Menu: `.chromeoff` on `#reader` hides the bars. Double tap (or single tap, per setting) toggles it. Taps on the edge zones never toggle it. Turns (page, half page, next song) leave the menu as it was, hidden or shown.
 - `analyzePixels` finds staves (runs of 4 to 5 evenly spaced staff lines) and margins. It feeds Fill cropping and the preview cut, which ends in the blank space below a staff so the next line's markings aren't included.
 - Screen wake lock while reading.
 
 ## Waiting for the owner's go-ahead
 
-- **Navigating should keep the menu where it is, hidden or shown.** Right now `nextPage`, `prevPage` and `turn` add `.chromeoff`, so any turn hides the menu, and a move to the next song hides it too. The owner wants turns (page, half page, song) to leave the menu as it was. Don't make this change until the owner says to.
 - The owner said the preview lines are good for now.
 
 ## Not yet checked on a real phone
@@ -58,3 +58,4 @@ Pinch zoom, two-finger reset, swipe down to close sheets, and hold-to-drag in th
 - Round 1: one page at a time, no snap after pinch, two-finger reset, swipe/tap/both setting, Settings tab, Fill button, next-page preview, smaller bars, set list reordering fixed.
 - Round 2: zoom stays where fingers lift, Reset zoom button, swipe default, edge tap zones with faint arrows, preview cut by lines of music, matching top bar, lift-and-slide reordering, one-finger double tap for the menu.
 - Round 3: per-page preview from the Preview button, better staff finding, menu double or single tap setting with hint, hold to lift rows, parts under song titles in the editor, swipe-down sheets.
+- Round 4: page, half-page and song turns no longer hide the menu. Version and update date at the bottom of the Settings tab (version 4).

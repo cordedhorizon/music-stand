@@ -193,6 +193,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 
 <script type="module">
 {
+/* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
+const APP_VERSION=4, APP_DATE='2026-12-16';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -298,7 +300,7 @@ function renderAll(){
      by[g].map(s=>`<li><button class="t" data-open="${esc(s.id)}">${esc(s.title)}</button>${s.parts.map(p=>`<button class="chip" data-open="${esc(s.id)}" data-part="${esc(p.id)}">${esc(p.name)}</button>`).join('')}<button class="chip" data-del="${esc(s.id)}" aria-label="Remove ${esc(s.title)}">\u2715</button></li>`).join('')+`</ul>`).join('');
 }
 function renderSettingsTab(){
-  $('viewSettings').innerHTML=`<h2 style="margin:6px 0">Settings</h2><div class="card settings">${settingsHTML(false)}</div><h2>Backup</h2><div class="card"><p class="meta" style="margin-top:0">Your notes, jumps, set lists and settings live on this phone. Save a backup file now and then, and restore it if you change phones. PDFs aren’t in the backup; add them again and your notes come back with them.</p><div class="row"><button class="btn" id="bkSave">Save backup</button><button class="btn" id="bkLoad">Restore backup</button></div></div>`;
+  $('viewSettings').innerHTML=`<h2 style="margin:6px 0">Settings</h2><div class="card settings">${settingsHTML(false)}</div><h2>Backup</h2><div class="card"><p class="meta" style="margin-top:0">Your notes, jumps, set lists and settings live on this phone. Save a backup file now and then, and restore it if you change phones. PDFs aren’t in the backup; add them again and your notes come back with them.</p><div class="row"><button class="btn" id="bkSave">Save backup</button><button class="btn" id="bkLoad">Restore backup</button></div></div><p class="meta" style="text-align:center;margin:18px 0 8px">Version ${APP_VERSION} \u00b7 updated ${new Date(APP_DATE+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}</p>`;
   wireSettings($('viewSettings'),false);
 }
 function renderEdit(){
@@ -937,15 +939,15 @@ sc.addEventListener('pointerdown',e=>{
 });
 
 /* ---------- page turning ---------- */
-function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(gotoSong(1))reader.classList.add('chromeoff');else if(!R.queue)toast('Last page')}
-function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(gotoSong(-1,true))reader.classList.add('chromeoff');else if(!R.queue)toast('First page')}
+function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top')}else if(!gotoSong(1)&&!R.queue)toast('Last page')}
+function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom')}else if(!gotoSong(-1,true)&&!R.queue)toast('First page')}
 function turn(d){
   lastTap=null;
   if(!R.pages.length||!R.g)return;
   const V=sc.clientHeight-reserved()-safeBottom(),top=sc.scrollTop,max=maxScrollFor();
   const step=V*(st.prefs.turn==='half'?.5:.88);
-  if(d>0&&max>4&&top<max-4){sc.scrollTop=Math.min(max,top+step);placeBand();reader.classList.add('chromeoff');return}
-  if(d<0&&top>4){sc.scrollTop=Math.max(0,top-step);placeBand();reader.classList.add('chromeoff');return}
+  if(d>0&&max>4&&top<max-4){sc.scrollTop=Math.min(max,top+step);placeBand();return}
+  if(d<0&&top>4){sc.scrollTop=Math.max(0,top-step);placeBand();return}
   if(d>0)nextPage();else prevPage();
 }
 function updPgno(){$('pgno').textContent=R.pages.length?`Page ${R.cur+1} of ${R.pages.length}`:''}
