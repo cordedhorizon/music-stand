@@ -937,15 +937,15 @@ sc.addEventListener('pointerdown',e=>{
 });
 
 /* ---------- page turning ---------- */
-function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(gotoSong(1))reader.classList.add('chromeoff');else if(!R.queue)toast('Last page')}
-function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(gotoSong(-1,true))reader.classList.add('chromeoff');else if(!R.queue)toast('First page')}
+function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top')}else if(!gotoSong(1)&&!R.queue)toast('Last page')}
+function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom')}else if(!gotoSong(-1,true)&&!R.queue)toast('First page')}
 function turn(d){
   lastTap=null;
   if(!R.pages.length||!R.g)return;
   const V=sc.clientHeight-reserved()-safeBottom(),top=sc.scrollTop,max=maxScrollFor();
   const step=V*(st.prefs.turn==='half'?.5:.88);
-  if(d>0&&max>4&&top<max-4){sc.scrollTop=Math.min(max,top+step);placeBand();reader.classList.add('chromeoff');return}
-  if(d<0&&top>4){sc.scrollTop=Math.max(0,top-step);placeBand();reader.classList.add('chromeoff');return}
+  if(d>0&&max>4&&top<max-4){sc.scrollTop=Math.min(max,top+step);placeBand();return}
+  if(d<0&&top>4){sc.scrollTop=Math.max(0,top-step);placeBand();return}
   if(d>0)nextPage();else prevPage();
 }
 function updPgno(){$('pgno').textContent=R.pages.length?`Page ${R.cur+1} of ${R.pages.length}`:''}
