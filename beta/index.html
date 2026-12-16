@@ -82,8 +82,9 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 .jfrom,.jto{touch-action:none;transition:transform .12s,box-shadow .12s}
 .jfrom.lift,.jto.lift{transform:translate(-50%,-50%) scale(1.18);box-shadow:0 6px 14px #0007;z-index:2}
 .acc{position:absolute;transform:translate(-50%,-50%);touch-action:none;line-height:1;cursor:grab;font-family:"Apple Symbols","Segoe UI Symbol","DejaVu Sans",serif;text-shadow:0 0 3px var(--pbg,#fff),0 0 3px var(--pbg,#fff);padding:.05em .15em}
-.mnum{position:absolute;transform:translate(0,-100%);color:#1f5fbf;font-weight:700;font-family:-apple-system,system-ui,sans-serif;line-height:1;padding:0 .1em .12em;text-shadow:0 0 2px var(--pbg,#fff),0 0 2px var(--pbg,#fff)}
-.mnum.fixed{text-decoration:underline}
+.mnum{position:absolute;transform:translate(-50%,-100%);color:var(--ink,#000);font-family:"Times New Roman",Times,serif;font-weight:400;line-height:1;padding:0 .1em;white-space:nowrap;text-shadow:0 0 2px var(--pbg,#fff),0 0 2px var(--pbg,#fff)}
+.mnum.first{transform:translate(0,-100%)}
+.mnum.fixed{text-decoration:underline dotted}
 .bar{position:absolute;z-index:3;background:rgba(43,10,18,.92);color:#fff;display:flex;align-items:center;gap:6px;transition:transform .2s}
 .bar button{background:transparent;border:0;color:#fff;min-width:44px;min-height:44px;border-radius:10px;font-weight:700;font-size:15px;padding:4px 8px}
 .bar button.on{background:#ffffff2b}
@@ -205,7 +206,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=6, APP_DATE='2026-12-16';
+const APP_VERSION=7, APP_DATE='2026-12-16';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -570,7 +571,25 @@ function analyzeBars(p){
     const im=ctx.getImageData(0,0,c.width,c.height),w=im.width,h=im.height,d=im.data,lum=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){const j=i*4;lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
     c.width=0;c.height=0;
-    return ana.staves.map(sv=>findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h}));
+    const res=ana.staves.map(sv=>findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h}));
+    {
+      // real text in the PDF: the number over a long rest (plain digits, or music-font digits U+E080 to U+E089),
+      // and measure numbers the page already prints, so ours can look like them and stay out of their way
+      let items=[];try{const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+        items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);
+          let nm='';try{if(p.pg.commonObjs.has(it.fontName))nm=p.pg.commonObjs.get(it.fontName).name||''}catch(e){}
+          return {x:x/v1.width,y:y/v1.height,w:(it.width||0)/v1.width,s:it.str.trim(),size:Math.hypot(it.transform[2],it.transform[3])/v1.width,font:nm,fam:(tc.styles[it.fontName]||{}).fontFamily||''}})}catch(e){}
+      const printed=[];
+      for(const r of res){if(!r.starts||!r.starts.length)continue;const sh=r.sp*4;
+        for(const it of items)if(/^\d{1,3}$/.test(it.s)&&it.y<=r.top&&it.y>=r.top-sh*1.3)printed.push({x:it.x+it.w/2,y:r.top,v:+it.s,start:Math.abs(it.x-r.starts[0])<.06,it})}
+      if(printed.length){const it=printed[0].it;p.numStyle={size:it.size,italic:/italic|oblique/i.test(it.font),bold:/bold|black|heavy/i.test(it.font),sans:/sans|arial|helvetica/i.test(it.font+' '+it.fam)}}
+      p.printedNums=printed.map(q=>({x:q.x,y:q.y,v:q.v,start:q.start}));
+      const dig=str=>[...str].map(ch=>{const c=ch.codePointAt(0);return c>=48&&c<=57?c-48:c>=0xE080&&c<=0xE089?c-0xE080:null}).filter(d=>d!=null).join('');
+      for(const r of res)for(const t of r.rests||[]){
+        const its=items.filter(it=>{const cx=it.x+it.w/2;return cx>=t.x0-.01&&cx<=t.x1+.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5}).sort((a,b)=>a.x-b.x);
+        const n=parseInt(its.map(it=>dig(it.s)).join(''),10);if(n>=2&&n<1000)t.n=n}
+    }
+    return res;
   })();
   barCache.set(k,pr);pr.then(r=>{p.bars=r},()=>barCache.delete(k));return pr;
 }
@@ -633,6 +652,46 @@ function analyzePixels(im){
 }
 /* bar lines in one staff: thin vertical lines that run from the top staff line to the bottom one and stop there.
    Gives where each measure starts (as fractions of the page width) and whether the line ends with a bar line. */
+/* read a bold number (like a time signature digit) centred above a measure: split it into blobs and match each
+   against digits drawn in a few serif fonts. Returns {n} or null. */
+let digitT=null;
+function digitTemplates(){
+  if(digitT)return digitT;digitT=[];
+  const c=document.createElement('canvas');c.width=60;c.height=80;const x=c.getContext('2d',{willReadFrequently:true});
+  for(const f of ['bold 64px "Times New Roman",Times,serif','bold 64px Georgia,serif','900 64px "Bodoni 72","Didot",serif','bold 64px Baskerville,serif','bold 64px Helvetica,Arial,sans-serif'])
+    for(let d=0;d<10;d++){x.fillStyle='#fff';x.fillRect(0,0,60,80);x.fillStyle='#000';x.font=f;x.textBaseline='alphabetic';x.fillText(String(d),8,68);
+      const im=x.getImageData(0,0,60,80).data;const on=(i,j)=>im[(j*60+i)*4]<128;let a=60,b=-1,t=80,u=-1;
+      for(let j=0;j<80;j++)for(let i=0;i<60;i++)if(on(i,j)){if(i<a)a=i;if(i>b)b=i;if(j<t)t=j;if(j>u)u=j}
+      if(b<0)continue;digitT.push({d,v:normGlyph((i,j)=>on(i,j),a,b,t,u),r:(b-a+1)/(u-t+1)})}
+  return digitT;
+}
+function normGlyph(on,a,b,t,u){const W=10,H=14,v=new Float32Array(W*H);const gw=b-a+1,gh=u-t+1;
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){let n=0,c=0;const x0=a+i*gw/W,x1=a+(i+1)*gw/W,y0=t+j*gh/H,y1=t+(j+1)*gh/H;
+    for(let y=Math.floor(y0);y<Math.max(Math.floor(y0)+1,Math.ceil(y1));y++)for(let x=Math.floor(x0);x<Math.max(Math.floor(x0)+1,Math.ceil(x1));x++){c++;if(on(x,y))n++}
+    v[j*W+i]=c?n/c:0}
+  return v}
+function readNumber(dk,x0,x1,top,sp){
+  const X0=Math.round(x0),X1=Math.round(x1),Y0=Math.max(0,Math.round(top-sp*4.5)),Y1=Math.round(top-Math.max(2,sp*.15));if(X1-X0<sp*2||Y1-Y0<sp)return null;
+  const W=X1-X0+1,H=Y1-Y0+1,seen=new Uint8Array(W*H),blobs=[];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(seen[y*W+x]||!dk(X0+x,Y0+y))continue;
+    const st=[[x,y]];seen[y*W+x]=1;let a=x,b=x,t=y,u=y,n=0;
+    while(st.length){const [i,j]=st.pop();n++;if(i<a)a=i;if(i>b)b=i;if(j<t)t=j;if(j>u)u=j;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=W||jj>=H||seen[jj*W+ii]||!dk(X0+ii,Y0+jj))continue;seen[jj*W+ii]=1;st.push([ii,jj])}}
+    if(u===H-1)continue;// touches the staff: not a number above it
+    const gh=u-t+1,gw=b-a+1;if(gh>=sp*1.2&&gh<=sp*3.2&&gw>=sp*.25&&gw<=sp*2.2&&n>=gw*gh*.2)blobs.push({a,b,t,u,n})}
+  if(!blobs.length)return null;
+  // the blob nearest the middle of the measure, plus its neighbours on the same line
+  const cx=W/2;blobs.sort((p,q)=>Math.abs((p.a+p.b)/2-cx)-Math.abs((q.a+q.b)/2-cx));
+  const m=blobs[0],cy=(m.t+m.u)/2,row=blobs.filter(g=>Math.abs((g.t+g.u)/2-cy)<sp*.5&&Math.abs((g.u-g.t)-(m.u-m.t))<sp*.5).sort((p,q)=>p.a-q.a);
+  const grp=[];for(const g of row){if(!grp.length||g.a-grp.at(-1).b<=sp*.8&&g.a>grp.at(-1).b-1)grp.push(g);else if(grp.includes(m))break;else grp.length=0,grp.push(g)}
+  if(!grp.includes(m)||grp.length>3)return null;
+  const gc=(grp[0].a+grp.at(-1).b)/2;if(Math.abs(gc-cx)>W*.25)return null;
+  const T=digitTemplates();let txt='';
+  for(const g of grp){const v=normGlyph((i,j)=>dk(X0+i,Y0+j),g.a,g.b,g.t,g.u),r=(g.b-g.a+1)/(g.u-g.t+1);let bd=-1,be=1e9;
+    for(const tp of T){let e=0;for(let k=0;k<v.length;k++)e+=(v[k]-tp.v[k])**2;e+=Math.abs(r-tp.r)*20;if(e<be){be=e;bd=tp.d}}
+    if(be>40)return null;txt+=bd}
+  const n=parseInt(txt,10);return Number.isFinite(n)?{n}:null;
+}
 function findBars(lum,w,h,sv){
   const dk=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&lum[y*w+x]<200;
   // find the top and bottom staff lines again at this size: the darkest rows near where the page analysis put them
@@ -655,8 +714,21 @@ function findBars(lum,w,h,sv){
   const head=g=>[[top+1,top+sp],[bot-sp,bot-1]].some(([y0,y1])=>fill(g.a-sp*1.2,g.a-1,y0,y1)>.6||fill(g.b+1,g.b+sp*1.2,y0,y1)>.6);
   const bars=groups.filter(g=>g.b-g.a<=sp*1.6&&g.a>left+sp*1.2&&!outside(g.a,g.b,top-sp*.9,top-sp*.35)&&!outside(g.a,g.b,bot+sp*.35,bot+sp*.9)&&!(g.b-g.a<sp*.4&&head(g)));
   const ends=bars.length>0&&bars.at(-1).b>=right-Math.max(2,sp*.6);
-  const starts=[left+sp*.2,...(ends?bars.slice(0,-1):bars).map(g=>g.b+1)].map(x=>x/w);
-  return {starts,ends,sp:sp/h};
+  const sx=[left+sp*.2,...(ends?bars.slice(0,-1):bars).map(g=>g.b+1)];
+  const ex=[...(ends?bars:bars.concat([{a:right}])).map(g=>g.a)];
+  // multi-measure rests: a thick bar across the middle line with short end strokes above and below it
+  const mid=(top+bot)/2,rests=[];
+  const thick=x=>{for(let y=Math.round(mid-sp*.3);y<=Math.round(mid+sp*.3);y++)if(!dk(x,y))return false;return true};
+  const serif=xe=>{for(let x=xe-3;x<=xe+3;x++)if(dk(x,Math.round(mid-sp*.85))&&dk(x,Math.round(mid+sp*.85)))return true;return false};
+  sx.forEach((x0,i)=>{const x1=ex[i];if(x1==null)return;let ra=-1,rb=-1,a=-1;
+    for(let x=Math.round(x0);x<=x1;x++){if(thick(x)){if(a<0)a=x;if(x-a>rb-ra){ra=a;rb=x}}else a=-1}
+    const hbar=ra>=0&&rb-ra>=Math.max(sp*3,(x1-x0)*.35)&&serif(ra)&&serif(rb);
+    // the count printed above the measure, read from the picture
+    const num=readNumber(dk,x0,x1,top,sp);
+    // without a rest bar, only trust a number over a measure that is empty apart from a small rest sign in the middle
+    let busy=0;if(!hbar&&num){const cx=(x0+x1)/2;for(let y=Math.round(top+sp*.2);y<=Math.round(bot-sp*.2);y++){const off=((y-top)/sp)%1;if(off<.25||off>.75)continue;for(let x=Math.round(x0+sp*.3);x<x1-sp*.3;x++)if(Math.abs(x-cx)>sp*1.6&&dk(x,y))busy++}}
+    if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0})});
+  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,rests};
 }
 function cropOf(p){return st.prefs.trim&&p.ana?p.ana.crop:FULL}
 
@@ -809,7 +881,7 @@ function bgRGB(){const v=st.prefs.bg/100*(BGSTOPS.length-1);const i=Math.min(Mat
 function inkRGB(){const g=Math.round(st.prefs.ink*2.55);return [g,g,g]}
 const hex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
 function lookKey(){return st.prefs.ink+'/'+st.prefs.bg}
-function applyLook(){const bg=bgRGB();reader.style.setProperty('--pbg',hex(bg));const L=(bg[0]*.3+bg[1]*.59+bg[2]*.11);reader.style.setProperty('--rbg',hex(mix(bg,L>128?[0,0,0]:[255,255,255],.14)));$('loading').style.color=hex(L>128?[40,40,40]:[220,220,220]);if(!reader.classList.contains('hidden')&&R.pages.length)paint()}
+function applyLook(){const bg=bgRGB();reader.style.setProperty('--pbg',hex(bg));reader.style.setProperty('--ink',hex(inkRGB()));const L=(bg[0]*.3+bg[1]*.59+bg[2]*.11);reader.style.setProperty('--rbg',hex(mix(bg,L>128?[0,0,0]:[255,255,255],.14)));$('loading').style.color=hex(L>128?[40,40,40]:[220,220,220]);if(!reader.classList.contains('hidden')&&R.pages.length)paint()}
 
 /* overlays: notes & jumps on the page showing */
 function marks(create){let m=st.marks[pk()];if(!m&&create){m=st.marks[pk()]={notes:[],jumps:[],t:0}}return m||{notes:[],jumps:[]}}
@@ -823,33 +895,44 @@ function drawOverlays(){
     if(j.to&&j.to.page===p.n) h+=`<button class="jto" data-jt="${esc(j.id)}" style="left:${j.to.x*100}%;top:${j.to.y*100}%;font-size:calc(var(--w) * 0.024)">◎ ${esc(j.label)}</button>`;
   }
   if(st.prefs.bars){const L=barList();
-    if(L){R.barItems=L;L.forEach((b,i)=>{if(b.page===p.n)h+=`<div class="mnum${b.fixed?' fixed':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.15)*100}%;font-size:calc(var(--w) * 0.017)">${b.n}</div>`})}
+    if(L){R.barItems=L;const ns=R.pages.map(q=>q.numStyle).find(Boolean);
+      L.forEach((b,i)=>{if(b.page!==p.n||!b.shown&&!b.fixed)return;
+        const fs=ns?ns.size:b.sp*p.ratio*1.9,ff=ns&&ns.sans?'font-family:Helvetica,Arial,sans-serif;':'',fst=(ns&&ns.italic?'font-style:italic;':'')+(ns&&ns.bold?'font-weight:700;':'');
+        h+=`<div class="mnum${b.fixed?' fixed':''}${b.first?' first':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.5)*100}%;font-size:calc(var(--w) * ${fs.toFixed(4)});${ff}${fst}">${b.label}</div>`})}
     else{const part=R.part;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
   ovEl.innerHTML=h;
 }
 /* measure numbers for the whole part, from the bar lines found on each page, with the player's fixes */
 function barList(){
   if(!R.pages.length||!R.pages.every(q=>q.ana&&q.bars))return null;
-  const fx=marks().bars||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],out=[];
+  const fx=marks().bars||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[],out=[];
   let n=1,cont=false;
   for(const p of R.pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
     if(!sv.starts||!sv.starts.length&&!add.length)return;
     const sh=sv.bot-sv.top,on=a=>a.page===p.n&&a.y>=sv.top-sh*.7&&a.y<=sv.bot+sh*.7,near=(a,x)=>on(a)&&Math.abs(a.x-x)<.015;
-    let xs=(cont?sv.starts.slice(1):sv.starts.slice()).filter(x=>!del.some(d=>near(d,x)));
+    const cont0=cont;let xs=(cont?sv.starts.slice(1):sv.starts.slice()).filter(x=>!del.some(d=>near(d,x)));
     for(const a of add)if(on(a))xs.push(a.x);
     xs.sort((a,b)=>a-b);
-    for(const x of xs){const o=set.find(t=>near(t,x));if(o)n=o.n;out.push({page:p.n,x,y:sv.top,sp:sv.sp||sh/4,n,fixed:!!o||add.some(a=>near(a,x))});n++}
+    xs.forEach((x,i)=>{const o=set.find(t=>near(t,x));
+      // a number the page prints at the start of a line is taken as right, unless the player fixed it
+      const pn=!o&&i===0&&!cont0?(p.printedNums||[]).find(q=>q.start&&Math.abs(q.y-sv.top)<.01):null;
+      if(o)n=o.n;else if(pn&&pn.v>=1)n=pn.v;
+      const nx=xs[i+1]??1,rr=(sv.rests||[]).find(t=>t.x0>=x-1e-6&&t.x0<nx),ro=rest.find(t=>near(t,x));
+      const len=ro?ro.n:rr&&rr.n?rr.n:1,unknown=!ro&&rr&&!rr.n;
+      out.push({page:p.n,x,y:sv.top,sp:sv.sp||sh/4,n,len,first:x===sv.starts[0],shown:!(p.printedNums||[]).some(q=>Math.abs(q.y-sv.top)<.01&&Math.abs(q.x-x)<.05),rest:!!(rr||ro),label:len>1?`${n}–${n+len-1}`:unknown?`${n}–?`:`${n}`,fixed:!!o||!!ro||add.some(a=>near(a,x))});n+=len});
     if(sv.starts.length)cont=!sv.ends;
   });
   return out;
 }
-function barFix(){const m=marks(true);m.bars=m.bars||{};for(const k of ['add','del','set'])m.bars[k]=m.bars[k]||[];return m.bars}
+function barFix(){const m=marks(true);m.bars=m.bars||{};for(const k of ['add','del','set','rest'])m.bars[k]=m.bars[k]||[];return m.bars}
 function barMenu(b){
-  sheet(`<h3>Measure ${b.n}</h3><p class="meta">Numbers come from the bar lines on the page. Fix one here and the ones after it follow.</p><div class="grid2"><button class="btn" id="bmN">Change the number</button><button class="btn" id="bmD">Not a new measure</button><button class="btn" id="bmA">Add a missed bar line</button><button class="btn" id="bmR">Undo all fixes in this part</button></div>`);
+  sheet(`<h3>Measure ${esc(b.label)}</h3><p class="meta">Numbers come from the bar lines on the page. Fix one here and the ones after it follow.</p><div class="grid2"><button class="btn" id="bmN">Change the number</button><button class="btn" id="bmL">Measures of rest here</button><button class="btn" id="bmD">Not a new measure</button><button class="btn" id="bmA">Add a missed bar line</button><button class="btn" id="bmR">Undo all fixes in this part</button></div>`);
   const near=a=>a.page===b.page&&Math.abs(a.x-b.x)<.015&&Math.abs(a.y-b.y)<.05;
   const save=()=>{mark('marks',pk());drawOverlays()};
   $('bmN').onclick=()=>{sheet(`<h3>Number for this measure</h3><input type="number" id="bmv" inputmode="numeric" value="${b.n}"><div class="row" style="margin-top:10px"><button class="btn pri" id="bmok">Done</button></div>`);
     $('bmok').onclick=()=>{const v=parseInt($('bmv').value,10);if(Number.isFinite(v)){const f=barFix();f.set=f.set.filter(t=>!near(t));f.set.push({page:b.page,x:b.x,y:b.y,n:v});save()}closeSheet()}};
+  $('bmL').onclick=()=>{sheet(`<h3>How many measures of rest?</h3><p class="meta">The number printed over the long rest. Use 1 for an ordinary measure.</p><input type="number" id="bml" inputmode="numeric" min="1" value="${b.len>1?b.len:''}"><div class="row" style="margin-top:10px"><button class="btn pri" id="bmlok">Done</button></div>`);
+    $('bmlok').onclick=()=>{const v=parseInt($('bml').value,10);if(v>=1){const f=barFix();f.rest=f.rest.filter(t=>!near(t));f.rest.push({page:b.page,x:b.x,y:b.y,n:v});save()}closeSheet()}};
   $('bmD').onclick=()=>{const f=barFix();const wasAdd=f.add.some(near);f.add=f.add.filter(a=>!near(a));f.set=f.set.filter(t=>!near(t));if(!wasAdd)f.del.push({page:b.page,x:b.x,y:b.y});save();closeSheet()};
   $('bmA').onclick=()=>{closeSheet();setMode('barAdd','Tap the bar line that was missed')};
   $('bmR').onclick=()=>{const m=marks(true);delete m.bars;save();closeSheet();toast('Fixes undone')};
