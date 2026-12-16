@@ -50,15 +50,18 @@ h2{font-size:20px;margin:22px 0 8px}
 .badge{font-size:12px;color:var(--soft);white-space:nowrap}
 .status{font-size:13px;color:var(--soft);margin:2px 0 0}
 .handle{touch-action:none;border:0;background:none;font-size:22px;color:var(--soft);padding:8px 4px;min-width:36px;min-height:44px;cursor:grab}
-.songs li.drag{background:light-dark(#f4e7ea,#33222a);box-shadow:0 6px 18px #0003;position:relative;z-index:2}
+.songs.dragging{overflow:visible}
+.songs.dragging li{transition:transform .18s ease}
+.songs li.drag{background:var(--card);box-shadow:0 10px 28px #0004;position:relative;z-index:5;transition:box-shadow .15s ease;border-radius:12px;border-top-color:transparent}
+.songs li.drag+li{border-top-color:var(--line)}
 .songs li.dim .t{opacity:.45;text-decoration:line-through}
 .eye{border:0;background:none;min-width:40px;min-height:44px;font-size:14px;color:var(--acc);font-weight:700}
 input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
 /* reader */
 #reader{position:fixed;inset:0;z-index:20;background:var(--rbg,#d8d8d8);outline:none}
 #sc{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-#strip{position:relative;min-width:100%;min-height:100%;padding:calc(env(safe-area-inset-top) + 4px) 4px 8px}
-.pg{position:relative;margin:0 auto;background:var(--pbg,#fff);box-shadow:0 1px 4px #0003;overflow:hidden}
+#strip{position:relative;min-width:100%;min-height:100%;padding:calc(env(safe-area-inset-top) + 4px) 0 8px}
+.pg{position:relative;margin:0;background:var(--pbg,#fff);box-shadow:0 1px 4px #0003;overflow:hidden}
 #pgc{position:absolute;inset:0}
 #pgc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ov{position:absolute}
@@ -75,16 +78,21 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 .bar{position:absolute;z-index:3;background:rgba(43,10,18,.92);color:#fff;display:flex;align-items:center;gap:6px;transition:transform .2s}
 .bar button{background:transparent;border:0;color:#fff;min-width:44px;min-height:44px;border-radius:10px;font-weight:700;font-size:15px;padding:4px 8px}
 .bar button.on{background:#ffffff2b}
-#tbar{top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 4px) 6px 4px;flex-wrap:wrap}
+#tbar{top:calc(env(safe-area-inset-top) + 6px);left:50%;transform:translateX(-50%);border-radius:16px;padding:2px 4px;gap:2px;width:max-content;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center;box-shadow:0 2px 10px #0005}
+#tbar>button{min-height:40px;min-width:40px;font-size:13px;padding:2px 8px}
 #bbar{bottom:calc(env(safe-area-inset-bottom) + 8px);left:50%;transform:translateX(-50%);border-radius:16px;padding:2px 4px;gap:0;width:max-content;max-width:calc(100vw - 16px);box-shadow:0 2px 10px #0005}
 #bbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;font-weight:600;gap:1px;min-width:46px;min-height:44px;padding:2px 5px;line-height:1.1}
 #bbar svg{width:20px;height:20px}
-#reader.chromeoff #tbar{transform:translateY(-110%)}
+#reader.chromeoff #tbar{transform:translate(-50%,calc(-100% - 20px - env(safe-area-inset-top)))}
 #reader.chromeoff #bbar{transform:translate(-50%,calc(100% + 20px + env(safe-area-inset-bottom)))}
-#rtitle{flex:1;font-weight:700;line-height:1.2;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#rsub{display:block;font-weight:400;font-size:12px;color:#f3d9de}
-#parts{display:flex;gap:6px;width:100%;overflow-x:auto;padding:2px 0}
-#parts button{border:1px solid #ffffff55;border-radius:999px;min-height:34px;white-space:nowrap}
+#rtitle{flex:0 1 auto;max-width:52vw;font-weight:700;line-height:1.2;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+#rsub{display:block;font-weight:400;font-size:10px;color:#f3d9de;overflow:hidden;text-overflow:ellipsis}
+#parts{display:flex;gap:6px;width:100%;overflow-x:auto;padding:2px 4px 4px;justify-content:center}
+#parts button{border:1px solid #ffffff55;border-radius:999px;min-height:32px;font-size:12px;white-space:nowrap}
+#tz{position:absolute;inset:0;z-index:1;pointer-events:none}
+#tz div{position:absolute;top:0;bottom:0;width:18%;background:#0000000f;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:300;color:#0005}
+#tz .l{left:0;border-right:1px dashed #0002}#tz .r{right:0;border-left:1px dashed #0002}
+#reader.chromeoff #tz{display:none}
 #parts button.on{background:var(--brass);color:#2b0a12;border-color:var(--brass)}
 #hint{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translateX(-50%);z-index:4;background:#1f5fbf;color:#fff;padding:10px 14px;border-radius:12px;font-weight:700;max-width:92vw;text-align:center;display:flex;gap:10px;align-items:center}
 #hint button{background:#fff;color:#1f5fbf;border:0;border-radius:8px;padding:6px 10px;font-weight:700;min-height:36px}
@@ -139,6 +147,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 
 <div id="reader" class="hidden" tabindex="-1">
   <div id="sc"><div id="strip"><div id="pg" class="pg"><div id="pgc"></div><div class="ov" id="ov"></div></div></div><div id="loading">Loading music…</div></div>
+  <div id="tz" class="hidden"><div class="l">‹</div><div class="r">›</div></div>
   <div id="prev" class="hidden" role="button" aria-label="Go to the next page"><span id="prevLbl">Next page</span><canvas id="prevCv"></canvas></div>
   <div class="bar" id="tbar">
     <button id="rclose" aria-label="Back to library">‹ Back</button>
@@ -148,6 +157,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
     <div id="parts"></div>
   </div>
   <div class="bar" id="bbar">
+    <button id="bZoom" class="hidden" aria-label="Reset zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 20 20M7 10h6"/></svg>Reset</button>
     <button id="bNote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Note</button>
     <button id="bJump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 18V9a4 4 0 0 1 4-4h8"/><path d="M14 2l3 3-3 3"/><circle cx="17" cy="18" r="2"/></svg>Jump</button>
     <button id="bShow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Notes</span></button>
@@ -185,8 +195,8 @@ const LS='musicstand.v1';
 let st;
 try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){st=null}
 st = Object.assign({prefs:{ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0},marks:{},sets:{},lib:{},saved:{},pending:{}}, st||{});
-st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'tap',trim:false,preview:false,prevLines:1}, st.prefs);
-if(!st.prefs.nav)st.prefs.nav='tap';
+st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'swipe',trim:false,preview:false,prevLines:1}, st.prefs);
+if(!st.prefs.navV){st.prefs.navV=2;st.prefs.nav='swipe'}
 function persist(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
 
 /* ---------- toast & sheet ---------- */
@@ -302,24 +312,36 @@ let dragging=null;
 document.addEventListener('pointerdown',e=>{
   const h=e.target.closest('.handle');if(!h||dragging)return;e.preventDefault();
   const li=h.closest('li'),ul=li.parentNode;
-  dragging={li,ul,id:e.pointerId,y0:e.clientY,moved:false};
+  dragging={li,ul,id:e.pointerId,y0:e.clientY+scrollY,moved:false,to:0};
 });
+function dragStart(d){
+  d.items=[...d.ul.children];d.from=d.items.indexOf(d.li);d.to=d.from;
+  d.tops=d.items.map(x=>x.getBoundingClientRect().top+scrollY);d.hs=d.items.map(x=>x.offsetHeight);d.h=d.hs[d.from];
+  d.ul.classList.add('dragging');d.li.classList.add('drag');d.li.style.transition='none';
+}
 document.addEventListener('pointermove',e=>{
   const d=dragging;if(!d||e.pointerId!==d.id)return;
-  if(!d.moved&&Math.abs(e.clientY-d.y0)<6)return;
-  if(!d.moved){d.moved=true;d.li.classList.add('drag')}
+  if(!d.moved&&Math.abs(e.clientY+scrollY-d.y0)<6)return;
+  if(!d.moved){d.moved=true;dragStart(d)}
   e.preventDefault();
-  const sibs=[...d.ul.children].filter(x=>x!==d.li);let before=null;
-  for(const x of sibs){const r=x.getBoundingClientRect();if(e.clientY<r.top+r.height/2){before=x;break}}
-  if(d.li.nextSibling!==before)d.ul.insertBefore(d.li,before);
-  if(e.clientY<60)scrollBy(0,-12);else if(e.clientY>innerHeight-60)scrollBy(0,12);
+  if(e.clientY<70)scrollBy(0,-10);else if(e.clientY>innerHeight-70)scrollBy(0,10);
+  const dy=e.clientY+scrollY-d.y0;
+  d.li.style.transform=`translateY(${dy}px) scale(1.03)`;
+  const mid=d.tops[d.from]+d.h/2+dy;let to=d.from;
+  for(let i=d.from+1;i<d.items.length;i++)if(mid>d.tops[i]+d.hs[i]/2)to=i;
+  for(let i=d.from-1;i>=0;i--)if(mid<d.tops[i]+d.hs[i]/2)to=i;
+  d.to=to;
+  d.items.forEach((x,i)=>{if(i===d.from)return;const sh=(i>d.from&&i<=to)?-d.h:(i<d.from&&i>=to)?d.h:0;x.style.transform=sh?`translateY(${sh}px)`:''});
 },{passive:false});
 function endDrag(e){
   const d=dragging;if(!d||(e&&e.pointerId!==d.id))return;dragging=null;
   if(!d.moved){moveSheet(+d.li.dataset.i);return}
-  d.li.classList.remove('drag');
-  const s=getSet(editId);const order=[...d.ul.children].map(x=>+x.dataset.i);const ne=order.map(i=>s.entries[i]);
-  if(ne.some((x,i)=>x!==s.entries[i])){s.entries=ne;saveSet(s)}renderEdit();
+  const land=d.to>d.from?d.tops[d.to]+d.hs[d.to]-d.h:d.tops[d.to];
+  d.li.style.transition='transform .16s ease, box-shadow .16s ease';d.li.style.transform=`translateY(${land-d.tops[d.from]}px)`;d.li.style.boxShadow='none';
+  setTimeout(()=>{
+    const s=getSet(editId);if(s&&d.to!==d.from){const fe=+d.li.dataset.i,te=+d.items[d.to].dataset.i;const [en]=s.entries.splice(fe,1);s.entries.splice(te,0,en);saveSet(s)}
+    renderEdit();
+  },170);
 }
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
 document.addEventListener('touchmove',e=>{if(dragging)e.preventDefault()},{passive:false});
@@ -448,7 +470,7 @@ function drawChrome(){
   $('parts').innerHTML=parts.length>1?parts.map(p=>`<button data-pid="${esc(p.id)}" class="${p.id===R.part.id?'on':''}">${esc(p.name)}</button>`).join(''):'';
   $('parts').classList.toggle('hidden',parts.length<2);
   $('bShow').classList.toggle('on',!st.prefs.notes);$('bShow').querySelector('span').textContent=st.prefs.notes?'Notes':'Notes off';
-  $('bFill').classList.toggle('on',!!st.prefs.trim);$('bPrev').classList.toggle('on',!!st.prefs.preview);
+  $('bFill').classList.toggle('on',!!st.prefs.trim);$('bPrev').classList.toggle('on',!!st.prefs.preview);updTz();updZoomBtn();
   reader.classList.toggle('nonotes',!st.prefs.notes);
 }
 $('parts').onclick=e=>{const b=e.target.closest('[data-pid]');if(!b)return;const p=R.song.parts.find(x=>x.id===b.dataset.pid);if(!p||p===R.part)return;R.part=p;R.nextCache=null;st.prefs.part[R.song.id]=p.id;mark('prefs');drawChrome();loadPart()};
@@ -587,16 +609,28 @@ function layout(pos){
   const fullW=g.W/g.cw;
   Object.assign(ovEl.style,{width:fullW+'px',height:fullW*p.ratio+'px',left:(-g.c.x0*fullW)+'px',top:(-g.c.y0*fullW*p.ratio)+'px'});
   ovEl.style.setProperty('--w',fullW+'px');
-  strip.style.width=Math.max(sc.clientWidth,g.W+8)+'px';
   strip.style.paddingBottom=(band.h?band.h+16:8)+safeBottom()+'px';
+  const cw=sc.clientWidth,defL=Math.max(4,(cw-g.W)/2);
   R.atBottom=pos==='bottom';
+  if(pos==='pan'&&R.panAt){
+    // keep the page exactly where the fingers left it
+    const vx=R.panAt.x,vy=R.panAt.y,T0=pgTop0();
+    const mL=vx>=4?vx:4,sl=vx>=4?0:4-vx,mT=vy>=T0?vy-T0:0,stp=vy>=T0?0:T0-vy;
+    pgEl.style.marginLeft=mL+'px';pgEl.style.marginTop=mT+'px';
+    strip.style.width=Math.max(cw,mL+g.W+4,sl+cw)+'px';strip.style.minHeight=(stp+sc.clientHeight)+'px';
+    sc.scrollLeft=sl;sc.scrollTop=stp;R.panned=Math.abs(mL-defL)+mT>3;
+    placeBand();updZoomBtn();return;
+  }
+  R.panned=false;pgEl.style.marginLeft=defL+'px';pgEl.style.marginTop='0px';strip.style.minHeight='';
+  strip.style.width=Math.max(cw,g.W+8)+'px';
   if(pos==='top'){sc.scrollTop=0;sc.scrollLeft=0}
   else if(pos==='bottom'){sc.scrollTop=maxScrollFor();sc.scrollLeft=0}
   else if(pos&&pos.y!=null){sc.scrollTop=pgEl.offsetTop+(pos.y-g.c.y0)/g.ch*g.H-sc.clientHeight*.22;sc.scrollLeft=pgEl.offsetLeft+(pos.x-g.c.x0)/g.cw*g.W-sc.clientWidth/2}
   else if(pos&&pos.top!=null){sc.scrollTop=pos.top;sc.scrollLeft=pos.left||0}
   else if(pos&&pos.frac!=null){sc.scrollTop=pgEl.offsetTop+pos.frac*g.H;sc.scrollLeft=pos.fx*Math.max(0,sc.scrollWidth-sc.clientWidth)}
-  placeBand();
+  placeBand();updZoomBtn();
 }
+function pgTop0(){return parseFloat(getComputedStyle(strip).paddingTop)||0}
 async function paint(){
   const vt=R.vt,p=R.pages[R.cur],g=R.g;if(!p||!g)return;
   const can=await renderCanvas(p,g.W,g.c).catch(()=>null);
@@ -623,13 +657,14 @@ async function nextTarget(){
   return null;
 }
 function previewCut(p,c,maxH,fullW){
+  // cut between lines of music, never through one
   const n=st.prefs.prevLines||1;const sv=(p.ana?p.ana.staves:[]).filter(s=>s.top>=c.y0-.002&&s.bot<=c.y1+.002);
-  let cut;
-  if(sv.length>n)cut=(sv[n-1].bot+sv[n].top)/2;
-  else if(sv.length)cut=c.y1;
-  else cut=c.y0+(c.y1-c.y0)*.18*n;
-  cut=Math.min(cut,c.y1,c.y0+maxH/(fullW*p.ratio));
-  return cut;
+  const limit=c.y0+maxH/(fullW*p.ratio);
+  if(!sv.length)return Math.min(c.y1,c.y0+(c.y1-c.y0)*.18*n,limit);
+  const cuts=sv.map((s,i)=>i<sv.length-1?(s.bot+sv[i+1].top)/2:Math.min(c.y1,s.bot+(s.bot-s.top)*1.2));
+  let k=Math.min(n,cuts.length)-1;
+  while(k>0&&cuts[k]>limit)k--;
+  return Math.min(cuts[k],c.y1);
 }
 async function updatePreview(){
   const vt=R.vt;
@@ -639,7 +674,7 @@ async function updatePreview(){
   if(!p.ana)await analyze(p).catch(()=>null);
   if(vt!==R.vt)return;
   const c=cropOf(p),bw=Math.min(R.g.W,fitW()),fullW=bw/(c.x1-c.x0);
-  const cut=previewCut(p,c,sc.clientHeight*.45,fullW);
+  const cut=previewCut(p,c,sc.clientHeight*.6,fullW);
   const bh=Math.max(12,(cut-c.y0)*fullW*p.ratio);
   const can=await renderCanvas(p,bw,c).catch(()=>null);
   if(vt!==R.vt||!can)return;
@@ -658,7 +693,7 @@ function placeBand(){
   const pageBot=pgEl.offsetTop+R.g.H-sc.scrollTop+10;
   prevEl.style.top=Math.max(40,pageBot)+'px';prevEl.style.visibility=pageBot<sc.clientHeight?'visible':'hidden';prevEl.style.left=Math.max(0,(sc.clientWidth-band.w)/2)+'px';
 }
-prevEl.onclick=()=>{if(R.mode==='read')nextPage()};
+prevEl.onclick=e=>{if(R.mode!=='read')return;const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;if(st.prefs.nav!=='swipe'&&x<TZ)turn(-1);else nextPage()};
 
 /* look: ink & background */
 function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
@@ -684,7 +719,7 @@ function posIn(e){if(!e.target.closest('#pg'))return null;const r=ovEl.getBoundi
 function gotoPos(pos){const i=R.pages.findIndex(x=>x.n===pos.page);if(i<0)return;if(i===R.cur)layout(pos);else showPage(i,pos)}
 
 function setMode(m,text,btn){
-  R.mode=m;$('bNote').classList.toggle('on',m==='note');$('bJump').classList.toggle('on',m==='jump'||m==='jumpTo');
+  R.mode=m;updTz();$('bNote').classList.toggle('on',m==='note');$('bJump').classList.toggle('on',m==='jump'||m==='jumpTo');
   $('hint').classList.toggle('hidden',m==='read');$('hintText').textContent=text||'';
   const hb=$('hintBtn');hb.classList.toggle('hidden',!btn);if(btn){hb.textContent=btn.label;hb.onclick=btn.fn}
 }
@@ -704,7 +739,7 @@ $('bLook').onclick=()=>{sheet(`<h3>Settings</h3>`+settingsHTML(true));wireSettin
 function settingsHTML(inReader){
   const P=st.prefs;const ch=(k,v,l)=>`<button class="chip ${P[k]===v?'on':''}" data-pref="${k}" data-val="${v}">${l}</button>`;
   const bgTrack=`linear-gradient(90deg,${BGSTOPS.map(hex).join(',')})`;const n=P.prevLines||1;
-  return `<label>Turn pages by</label><div class="row">${ch('nav','tap','Tapping the edges')}${ch('nav','swipe','Swiping')}${ch('nav','both','Both')}</div>
+  return `<label>Turn pages by</label><div class="row">${ch('nav','swipe','Swiping')}${ch('nav','tap','Tapping the edges')}${ch('nav','both','Both')}</div>
   <label>When zoomed in past the screen, each turn moves</label><div class="row">${ch('turn','page','A full screen')}${ch('turn','half','Half a screen')}</div>
   <label>Fill the screen</label><p class="meta" style="margin:0 0 6px">Trims the side margins and the small print at the bottom of each page. The ⤢ button in the music does the same.</p><div class="row">${ch('trim',false,'Off')}${ch('trim',true,'On')}</div>
   <label>Next page preview</label><p class="meta" style="margin:0 0 6px">Shows the first lines of the next page under the music, so you can turn early during a rest.</p><div class="row">${ch('preview',false,'Off')}${ch('preview',true,'On')}</div>
@@ -712,7 +747,7 @@ function settingsHTML(inReader){
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
-  <p class="meta" style="margin-top:14px">Pinch to zoom, and double tap with two fingers to reset it. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
+  <p class="meta" style="margin-top:14px">Double tap with one finger to show or hide the menu. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
   const live=()=>!reader.classList.contains('hidden')&&R.pages.length;
@@ -727,7 +762,10 @@ function wireSettings(root,inReader){
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
 }
-function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.vt++;showPage(R.cur,{frac:f?f.frac:0,fx:0})}
+function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.panAt=null;R.vt++;showPage(R.cur,{frac:f?Math.max(0,f.frac):0,fx:0})}
+function updZoomBtn(){$('bZoom').classList.toggle('hidden',Math.abs((R.zoom??1)-1)<.01&&!R.panned)}
+function updTz(){$('tz').classList.toggle('hidden',st.prefs.nav==='swipe'||R.mode!=='read')}
+$('bZoom').onclick=()=>{resetZoom();toast('Zoom reset')};
 
 /* screen wake lock */
 let wl=null;
@@ -778,15 +816,10 @@ sc.addEventListener('touchmove',e=>{
 function endPinch(){
   const p=pinch;pinch=null;blockTouch=true;suppressClick=Date.now()+450;
   if(!p.moved){pgEl.style.transform='';if(Date.now()-p.t0<350){if(Date.now()-lastTwoTap<450){lastTwoTap=0;resetZoom();toast('Zoom reset')}else lastTwoTap=Date.now()}return}
-  const before=pgEl.getBoundingClientRect();
-  const z=clamp(p.z0*p.k,.3,5);setZoom(z);const kk=z/p.z0;
-  pgEl.style.transform='';layout(null);
-  const r=sc.getBoundingClientRect();
-  sc.scrollLeft=pgEl.offsetLeft+p.cx*kk-(p.mx-r.left);sc.scrollTop=pgEl.offsetTop+p.cy*kk-(p.my-r.top);
-  // glide from where the fingers left the page to where it settles, so nothing jumps
-  const after=pgEl.getBoundingClientRect();const dx=before.left-after.left,dy=before.top-after.top;
-  if(Math.abs(dx)>1||Math.abs(dy)>1){pgEl.style.transform=`translate(${dx}px,${dy}px)`;pgEl.getBoundingClientRect();pgEl.style.transition='transform .18s ease-out';pgEl.style.transform='';setTimeout(()=>{pgEl.style.transition='none'},220)}
-  placeBand();updPgno();R.vt++;const vt=R.vt;paint();
+  const r=sc.getBoundingClientRect(),b=pgEl.getBoundingClientRect();
+  setZoom(p.z0*p.k);pgEl.style.transition='none';pgEl.style.transform='';
+  R.panAt={x:b.left-r.left,y:b.top-r.top};layout('pan');
+  updPgno();R.vt++;paint();
 }
 sc.addEventListener('touchend',e=>{
   if(pinch){if(e.touches.length<2)endPinch();return}
@@ -823,10 +856,16 @@ sc.addEventListener('click',e=>{
     if(R.mode==='jump'){R.jumpDraft.from=pos;setMode('jumpTo',`Now tap where ${R.jumpDraft.label} sends you`,{label:'Start of piece',fn:()=>finishJump({page:R.pages[0].n,x:.08,y:.04})})}
     else finishJump(pos);
     return}
-  const r=sc.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
-  if(st.prefs.nav!=='swipe'){if(x<.28)return turn(-1);if(x>.72)return turn(1)}
-  reader.classList.toggle('chromeoff');
+  const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
+  if(st.prefs.nav!=='swipe'){if(x<TZ){lastTap=null;return turn(-1)}if(x>1-TZ){lastTap=null;return turn(1)}}
+  dblTap(e);
 });
+const TZ=.18;let lastTap=null;
+function dblTap(e){
+  const now=Date.now(),l=lastTap;
+  if(l&&now-l.t<330&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<45){lastTap=null;reader.classList.toggle('chromeoff')}
+  else lastTap={t:now,x:e.clientX,y:e.clientY};
+}
 function finishJump(to){const m=marks(true);m.jumps.push({id:uid(),label:R.jumpDraft.label,from:R.jumpDraft.from,to});R.jumpDraft=null;setMode('read');mark('marks',pk());drawOverlays();toast('Jump added. Tap the blue mark to use it.')}
 function delJump(j){sheet(`<h3>Delete the ${esc(j.label)} jump?</h3><div class="row"><button class="btn" id="no">Keep it</button><button class="btn pri" id="yes">Delete</button></div>`);$('no').onclick=closeSheet;$('yes').onclick=()=>{const m=marks(true);m.jumps=m.jumps.filter(x=>x.id!==j.id);mark('marks',pk());drawOverlays();closeSheet()}}
 function goBack(){const b=R.back;if(!b)return;R.back=null;$('back').classList.add('hidden');if(b.cur===R.cur)layout({top:b.top,left:b.left});else showPage(b.cur,{top:b.top,left:b.left})}
