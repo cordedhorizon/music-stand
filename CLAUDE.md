@@ -7,6 +7,7 @@ A phone-first sheet music reader for playing gigs. It is an offline web app (PWA
 - **No music in the repo.** It is public. PDFs are added on the phone and stay on the device. Never commit PDFs, page renders or screenshots of real parts.
 - **Ask before changing behaviour the owner didn't ask for.** The owner gives feedback in numbered rounds after trying it on the phone. Make what was asked, keep everything else as it is.
 - Pushing to `main` deploys to the live app (Pages builds in about a minute). For anything risky, push a test copy to `beta/` first (see Testing), let the owner try it, then fold it into the root and delete `beta/`.
+- **Bump `APP_VERSION` (by 1) and `APP_DATE` near the top of the script in `index.html` on every push to `main`.** The owner reads it at the bottom of the Settings tab to tell that an update reached the phone.
 - Plain, short wording in the UI. Setting names describe what happens to the music, not the mechanics.
 
 ## Files
@@ -57,4 +58,4 @@ Pinch zoom, two-finger reset, swipe down to close sheets, and hold-to-drag in th
 - Round 1: one page at a time, no snap after pinch, two-finger reset, swipe/tap/both setting, Settings tab, Fill button, next-page preview, smaller bars, set list reordering fixed.
 - Round 2: zoom stays where fingers lift, Reset zoom button, swipe default, edge tap zones with faint arrows, preview cut by lines of music, matching top bar, lift-and-slide reordering, one-finger double tap for the menu.
 - Round 3: per-page preview from the Preview button, better staff finding, menu double or single tap setting with hint, hold to lift rows, parts under song titles in the editor, swipe-down sheets.
-- Round 4: page, half-page and song turns no longer hide the menu.
+- Round 4: page, half-page and song turns no longer hide the menu. Version and update date at the bottom of the Settings tab (version 4).
