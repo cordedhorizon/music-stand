@@ -937,8 +937,8 @@ sc.addEventListener('pointerdown',e=>{
 });
 
 /* ---------- page turning ---------- */
-function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(!gotoSong(1)&&!R.queue)toast('Last page')}
-function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(!gotoSong(-1,true)&&!R.queue)toast('First page')}
+function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(gotoSong(1))reader.classList.add('chromeoff');else if(!R.queue)toast('Last page')}
+function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(gotoSong(-1,true))reader.classList.add('chromeoff');else if(!R.queue)toast('First page')}
 function turn(d){
   lastTap=null;
   if(!R.pages.length||!R.g)return;
