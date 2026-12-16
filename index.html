@@ -655,8 +655,8 @@ async function updatePreview(){
 function setBand(h,w){band.h=h;band.w=w||0;prevEl.classList.toggle('hidden',!h);if(!h)strip.style.paddingBottom=(8+safeBottom())+'px';placeBand()}
 function placeBand(){
   if(!band.h||!R.g)return;
-  const lim=sc.clientHeight-safeBottom()-band.h-4,pageBot=pgEl.offsetTop+R.g.H-sc.scrollTop+10;
-  prevEl.style.top=Math.max(40,Math.min(pageBot,lim))+'px';prevEl.style.left=Math.max(0,(sc.clientWidth-band.w)/2)+'px';
+  const pageBot=pgEl.offsetTop+R.g.H-sc.scrollTop+10;
+  prevEl.style.top=Math.max(40,pageBot)+'px';prevEl.style.visibility=pageBot<sc.clientHeight?'visible':'hidden';prevEl.style.left=Math.max(0,(sc.clientWidth-band.w)/2)+'px';
 }
 prevEl.onclick=()=>{if(R.mode==='read')nextPage()};
 
