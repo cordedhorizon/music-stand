@@ -589,6 +589,7 @@ function layout(pos){
   ovEl.style.setProperty('--w',fullW+'px');
   strip.style.width=Math.max(sc.clientWidth,g.W+8)+'px';
   strip.style.paddingBottom=(band.h?band.h+16:8)+safeBottom()+'px';
+  R.atBottom=pos==='bottom';
   if(pos==='top'){sc.scrollTop=0;sc.scrollLeft=0}
   else if(pos==='bottom'){sc.scrollTop=maxScrollFor();sc.scrollLeft=0}
   else if(pos&&pos.y!=null){sc.scrollTop=pgEl.offsetTop+(pos.y-g.c.y0)/g.ch*g.H-sc.clientHeight*.22;sc.scrollLeft=pgEl.offsetLeft+(pos.x-g.c.x0)/g.cw*g.W-sc.clientWidth/2}
@@ -649,7 +650,7 @@ async function updatePreview(){
   $('prevLbl').textContent=p.label?'Next: '+p.label:'Next page';
   const changed=Math.abs(band.h-bh)>1;
   setBand(bh,bw);
-  if(changed)strip.style.paddingBottom=(bh+16)+safeBottom()+'px';
+  if(changed){strip.style.paddingBottom=(bh+16)+safeBottom()+'px';if(R.atBottom){sc.scrollTop=maxScrollFor();placeBand()}}
 }
 function setBand(h,w){band.h=h;band.w=w||0;prevEl.classList.toggle('hidden',!h);if(!h)strip.style.paddingBottom=(8+safeBottom())+'px';placeBand()}
 function placeBand(){
@@ -855,6 +856,7 @@ function turn(d){
 }
 function updPgno(){$('pgno').textContent=R.pages.length?`Page ${R.cur+1} of ${R.pages.length}`:''}
 sc.addEventListener('scroll',()=>placeBand(),{passive:true});
+sc.addEventListener('touchstart',()=>{R.atBottom=false},{passive:true});
 document.addEventListener('keydown',e=>{
   if(reader.classList.contains('hidden')||!$('sheet').classList.contains('hidden'))return;
   if(e.target.matches&&e.target.matches('input,textarea'))return;
