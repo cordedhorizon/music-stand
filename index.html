@@ -42,6 +42,10 @@ h2{font-size:20px;margin:22px 0 8px}
 .meta{color:var(--soft);font-size:14px}
 .songs{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .songs li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);min-height:56px}
+#setRows,#setRows *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#setRows .tw{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#setRows .tw .t{flex:none;min-height:0;padding:4px 0;overflow-wrap:anywhere}
+#setRows .pts{display:flex;flex-wrap:wrap;gap:6px}
 .songs li:first-child{border-top:0}
 .songs .t{flex:1;font-weight:700;background:none;border:0;text-align:left;padding:6px 0;min-height:44px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;background:transparent;min-height:32px;white-space:nowrap}
@@ -100,11 +104,19 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #back{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:4;background:#1f5fbf;color:#fff;border:2px solid #fff;border-radius:999px;padding:10px 18px;font-weight:700;box-shadow:0 2px 8px #0006;min-height:48px}
 #pgno{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 6px);z-index:2;background:#0008;color:#fff;font-size:12px;border-radius:8px;padding:2px 8px;pointer-events:none;transition:opacity .3s}
 #reader:not(.chromeoff) #pgno{opacity:0}
+#bhint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 4px);z-index:3;font-size:10px;font-weight:600;color:#fff;background:rgba(43,10,18,.8);padding:1px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+#reader:not(.dblhint) #bhint,#reader.chromeoff #bhint{display:none}
+#reader.dblhint #bbar{bottom:calc(env(safe-area-inset-bottom) + 24px)}
+#reader.dblhint.chromeoff #bbar{transform:translate(-50%,calc(100% + 44px + env(safe-area-inset-bottom)))}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#333;font-weight:700;pointer-events:none}
 /* sheets */
 #veil{position:fixed;inset:0;background:#0007;z-index:40}
 #sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--card);color:var(--ink);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-height:86vh;overflow:auto;max-width:640px;margin:0 auto;box-shadow:0 -6px 30px #0005}
 #sheet h3{margin:0 0 10px;font-size:20px}
+#sheet{padding-top:22px;overscroll-behavior:contain}
+#sheet::before{content:'';position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#8886}
+#sheet.anim{transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+#veil.anim{transition:opacity .24s ease}
 #sheet label{display:block;font-weight:700;margin:12px 0 4px}
 #sheet textarea{width:100%;min-height:90px;font-size:17px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
 #sheet input[type=text]{width:100%;font-size:17px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
@@ -168,6 +180,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
   </div>
   <div id="hint" class="hidden"><span id="hintText"></span><button id="hintBtn" class="hidden"></button><button id="hintX">Cancel</button></div>
   <button id="back" class="hidden">↩ Back</button>
+  <div id="bhint">Double tap the music to show or hide the menu</div>
   <div id="pgno"></div>
 </div>
 <div id="sab"></div>
@@ -196,14 +209,28 @@ const LS='musicstand.v1';
 let st;
 try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){st=null}
 st = Object.assign({prefs:{ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0},marks:{},sets:{},lib:{},saved:{},pending:{}}, st||{});
-st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'swipe',trim:false,preview:false,prevLines:1}, st.prefs);
+st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'swipe',trim:false,menuTap:'double'}, st.prefs);
 if(!st.prefs.navV){st.prefs.navV=2;st.prefs.nav='swipe'}
 function persist(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
 
 /* ---------- toast & sheet ---------- */
 let toastT;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200)}
-function sheet(html,onClose){const s=$('sheet');s.innerHTML=html;s.classList.remove('hidden');$('veil').classList.remove('hidden');sheetClose=onClose||null;return s}
+function sheet(html,onClose){const s=$('sheet'),v=$('veil'),was=!s.classList.contains('hidden');s.innerHTML=html;s.scrollTop=0;sheetClose=onClose||null;
+  if(!was){s.classList.remove('anim');v.classList.remove('anim');s.style.transform='translateY(100%)';v.style.opacity='0';s.classList.remove('hidden');v.classList.remove('hidden');
+    s.offsetHeight;s.classList.add('anim');v.classList.add('anim');s.style.transform='';v.style.opacity=''}
+  return s}
+/* swipe a sheet down to close it */
+(()=>{const s=$('sheet'),v=$('veil');let g=null;
+  s.addEventListener('touchstart',e=>{if(e.touches.length!==1||e.target.closest('input,textarea,select')){g=null;return}const t=e.touches[0];g={y:t.clientY,x:t.clientX,t:Date.now(),on:false,dy:0,top:s.scrollTop<=0}},{passive:true});
+  s.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
+    if(!g.on){if(!g.top||dy<8||Math.abs(dx)>dy){if(Math.abs(dy)>8||Math.abs(dx)>8)g=g.on?g:null;return}g.on=true;g.y0=t.clientY;s.classList.remove('anim');v.classList.remove('anim')}
+    e.preventDefault();g.dy=Math.max(0,t.clientY-g.y0);s.style.transform=`translateY(${g.dy}px)`;v.style.opacity=String(Math.max(0,1-g.dy/(s.offsetHeight||400)))},{passive:false});
+  const end=()=>{if(!g||!g.on){g=null;return}const d=g;g=null;const fast=d.dy/(Date.now()-d.t)>.5;s.classList.add('anim');v.classList.add('anim');
+    if(d.dy>Math.min(140,s.offsetHeight*.3)||(fast&&d.dy>30)){s.style.transform='translateY(100%)';v.style.opacity='0';setTimeout(()=>{closeSheet();s.classList.remove('anim');v.classList.remove('anim');s.style.transform='';v.style.opacity=''},230)}
+    else{s.style.transform='';v.style.opacity=''}};
+  s.addEventListener('touchend',end);s.addEventListener('touchcancel',end);
+})();
 let sheetClose=null;
 function closeSheet(){const f=sheetClose;sheetClose=null;$('sheet').classList.add('hidden');$('veil').classList.add('hidden');$('sheet').innerHTML='';if(f)f();if(!$('reader').classList.contains('hidden'))$('reader').focus({preventScroll:true})}
 $('veil').onclick=closeSheet;
@@ -278,8 +305,8 @@ function renderEdit(){
   const s=getSet(editId); if(!s){editId=null;return renderLib()}
   $('viewEdit').innerHTML=`<div class="row" style="margin:6px 0 10px"><button class="btn ghost" id="editDone">‹ Done</button><span class="sp"></span><button class="btn pri" data-play="${esc(s.id)}">Play</button></div>
   <input class="name" id="setName" value="${esc(s.name)}" aria-label="Set list name">
-  <p class="meta">Drag ≡ to reorder, or tap ≡ to move a song up or down. Tap a part to hide or show it. Hide takes a whole song out for this set.</p>
-  <ul class="songs" id="setRows">${s.entries.map((e,i)=>{const so=song(e.s);if(!so)return '';return `<li data-i="${i}" class="${e.off?'dim':''}"><button class="handle" aria-label="Drag to reorder">≡</button><span class="t">${esc(so.title)}</span>${so.parts.length>1?so.parts.map(p=>`<button class="chip ${e.offParts?.includes(p.id)?'off':''}" data-tp="${i}" data-p="${esc(p.id)}">${esc(p.name)}</button>`).join(''):''}<button class="eye" data-hide="${i}">${e.off?'Show':'Hide'}</button><button class="chip" data-rm="${i}" aria-label="Remove from set">✕</button></li>`}).join('')}</ul>
+  <p class="meta">Hold ≡ and drag to reorder, or tap ≡ to move a song up or down. Tap a part to hide or show it. Hide takes a whole song out for this set.</p>
+  <ul class="songs" id="setRows">${s.entries.map((e,i)=>{const so=song(e.s);if(!so)return '';return `<li data-i="${i}" class="${e.off?'dim':''}"><button class="handle" aria-label="Drag to reorder">≡</button><div class="tw"><span class="t">${esc(so.title)}</span>${so.parts.length>1?`<div class="pts">${so.parts.map(p=>`<button class="chip ${e.offParts?.includes(p.id)?'off':''}" data-tp="${i}" data-p="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>`:''}</div><button class="eye" data-hide="${i}">${e.off?'Show':'Hide'}</button><button class="chip" data-rm="${i}" aria-label="Remove from set">✕</button></li>`}).join('')}</ul>
   <div class="row" style="margin-top:12px"><button class="btn" id="addSongs">+ Add songs</button><span class="sp"></span><button class="btn ghost" id="delSet" style="color:var(--acc)">Delete set list</button></div>`;
 }
 function saveSet(s){s.order??=getSets().findIndex(x=>x.id===s.id);st.sets[s.id]=s;mark('sets',s.id)}
@@ -313,8 +340,11 @@ let dragging=null;
 document.addEventListener('pointerdown',e=>{
   const h=e.target.closest('.handle');if(!h||dragging)return;e.preventDefault();
   const li=h.closest('li'),ul=li.parentNode;
-  dragging={li,ul,id:e.pointerId,y0:e.clientY+scrollY,moved:false,to:0};
+  const d=dragging={li,ul,id:e.pointerId,y0:e.clientY+scrollY,moved:false,to:0,lifted:false};
+  d.timer=setTimeout(()=>{if(dragging!==d||d.moved)return;d.moved=true;d.lifted=true;dragStart(d);d.li.style.transform='scale(1.03)';if(navigator.vibrate)navigator.vibrate(10)},260);
 });
+document.addEventListener('selectstart',e=>{if(dragging)e.preventDefault()});
+document.addEventListener('contextmenu',e=>{if(dragging||e.target.closest('.handle'))e.preventDefault()});
 function dragStart(d){
   d.items=[...d.ul.children];d.from=d.items.indexOf(d.li);d.to=d.from;
   d.tops=d.items.map(x=>x.getBoundingClientRect().top+scrollY);d.hs=d.items.map(x=>x.offsetHeight);d.h=d.hs[d.from];
@@ -335,7 +365,7 @@ document.addEventListener('pointermove',e=>{
   d.items.forEach((x,i)=>{if(i===d.from)return;const sh=(i>d.from&&i<=to)?-d.h:(i<d.from&&i>=to)?d.h:0;x.style.transform=sh?`translateY(${sh}px)`:''});
 },{passive:false});
 function endDrag(e){
-  const d=dragging;if(!d||(e&&e.pointerId!==d.id))return;dragging=null;
+  const d=dragging;if(!d||(e&&e.pointerId!==d.id))return;dragging=null;clearTimeout(d.timer);
   if(!d.moved){moveSheet(+d.li.dataset.i);return}
   const land=d.to>d.from?d.tops[d.to]+d.hs[d.to]-d.h:d.tops[d.to];
   d.li.style.transition='transform .16s ease, box-shadow .16s ease';d.li.style.transform=`translateY(${land-d.tops[d.from]}px)`;d.li.style.boxShadow='none';
@@ -456,7 +486,7 @@ function openSong(id,partId,ctx,atEnd){
   const p=parts.find(x=>x.id===partId)||parts.find(x=>x.id===st.prefs.part[s.id])||parts[0];
   R.song=s;R.part=p;R.nextCache=null;
   if(st.prefs.part[s.id]!==p.id){st.prefs.part[s.id]=p.id;mark('prefs')}
-  lib.classList.add('hidden');reader.classList.remove('hidden');reader.classList.remove('chromeoff');
+  const fresh=reader.classList.contains('hidden');lib.classList.add('hidden');reader.classList.remove('hidden');if(fresh)reader.classList.remove('chromeoff');
   setMode('read');R.back=null;$('back').classList.add('hidden');
   drawChrome();loadPart(atEnd);wake(true);reader.focus({preventScroll:true});
 }
@@ -471,7 +501,7 @@ function drawChrome(){
   $('parts').innerHTML=parts.length>1?parts.map(p=>`<button data-pid="${esc(p.id)}" class="${p.id===R.part.id?'on':''}">${esc(p.name)}</button>`).join(''):'';
   $('parts').classList.toggle('hidden',parts.length<2);
   $('bShow').classList.toggle('on',!st.prefs.notes);$('bShow').querySelector('span').textContent=st.prefs.notes?'Notes':'Notes off';
-  $('bFill').classList.toggle('on',!!st.prefs.trim);$('bPrev').classList.toggle('on',!!st.prefs.preview);updTz();updZoomBtn();
+  $('bFill').classList.toggle('on',!!st.prefs.trim);$('bPrev').classList.toggle('on',!!curPv());reader.classList.toggle('dblhint',st.prefs.menuTap!=='single');updTz();updZoomBtn();
   reader.classList.toggle('nonotes',!st.prefs.notes);
 }
 $('parts').onclick=e=>{const b=e.target.closest('[data-pid]');if(!b)return;const p=R.song.parts.find(x=>x.id===b.dataset.pid);if(!p||p===R.part)return;R.part=p;R.nextCache=null;st.prefs.part[R.song.id]=p.id;mark('prefs');drawChrome();loadPart()};
@@ -514,22 +544,29 @@ function analyze(p){
 }
 function analyzePixels(im){
   const w=im.width,h=im.height,d=im.data;
-  const dark=new Uint8Array(w*h),rowInk=new Uint32Array(h),rowRun=new Uint32Array(h),rowMin=new Int32Array(h),rowMax=new Int32Array(h);
-  for(let y=0;y<h;y++){let run=0,best=0,cnt=0,mn=w,mx=-1;const o=y*w;
-    for(let x=0;x<w;x++){const j=(o+x)*4;const L=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-      if(L<175){run++;if(run>best)best=run}else run=0;
+  const lum=new Uint8Array(w*h),dark=new Uint8Array(w*h),rowInk=new Uint32Array(h),rowAny=new Uint32Array(h),rowMin=new Int32Array(h),rowMax=new Int32Array(h);
+  for(let y=0;y<h;y++){let cnt=0,any=0,mn=w,mx=-1;const o=y*w;
+    for(let x=0;x<w;x++){const j=(o+x)*4;const L=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;lum[o+x]=L;
+      if(L<200)any++;
       if(L<150){dark[o+x]=1;cnt++;if(x<mn)mn=x;mx=x}}
-    rowInk[y]=cnt;rowRun[y]=best;rowMin[y]=mn;rowMax[y]=mx}
-  const inkRow=y=>rowInk[y]>=2;
-  // staff lines: rows with a long unbroken dark run
-  const lines=[];for(let y=0;y<h;y++){if(rowRun[y]>=w*.3){if(lines.length&&y-lines.at(-1).b<=1)lines.at(-1).b=y;else lines.push({a:y,b:y})}}
+    rowInk[y]=cnt;rowAny[y]=any;rowMin[y]=mn;rowMax[y]=mx}
+  const inkRow=y=>rowInk[y]>=2,anyRow=y=>rowAny[y]>=2;
+  // staff lines: rows (paired with the row under them, since thin lines blur across two) that run across most of the page
+  const lines=[];
+  for(let y=0;y<h;y++){const o=y*w,o2=Math.min(h-1,y+1)*w;let c=0;for(let x=0;x<w;x++){if((lum[o+x]<lum[o2+x]?lum[o+x]:lum[o2+x])<215)c++}
+    if(c>=w*.4){if(lines.length&&y-lines.at(-1).b<=1)lines.at(-1).b=y;else lines.push({a:y,b:y})}}
   const ys=lines.map(l=>(l.a+l.b)/2);
   const staves=[];let grp=[];
-  const flush=()=>{if(grp.length>=3)staves.push({top:grp[0],bot:grp.at(-1)});grp=[]};
+  const flush=()=>{
+    if(grp.length>5){// keep the five evenly spaced lines; drop an ending bracket or long ledger line caught with them
+      let best=0,bv=1e9;for(let i=0;i+5<=grp.length;i++){const g=grp.slice(i,i+5).map((v,k,a)=>k?v-a[k-1]:0).slice(1);const m=g.reduce((x,y)=>x+y)/4;const v=g.reduce((x,y)=>x+(y-m)**2,0);if(v<bv){bv=v;best=i}}
+      grp=grp.slice(best,best+5)}
+    if(grp.length>=4)staves.push({top:grp[0],bot:grp.at(-1)});grp=[]};
   for(const y of ys){if(grp.length&&y-grp.at(-1)>h*.018)flush();grp.push(y)}flush();
   let top=0;while(top<h&&!inkRow(top))top++;
   let bot=h-1;while(bot>0&&!inkRow(bot))bot--;
   if(top>=bot)return {crop:FULL,staves:[]};
+  let lastEnd=bot;
   if(staves.length){
     const last=staves.at(-1),sh=Math.max(6,last.bot-last.top);
     const gapMax=Math.max(4,sh*.6),limit=Math.min(h-1,Math.round(last.bot+sh*1.6));
@@ -543,15 +580,24 @@ function analyzePixels(im){
       if(bw>w*.25&&dens>.17&&bh<sh*.5)break;
       end=y-1;prev=y-1;
     }
-    bot=Math.min(bot,end);
+    bot=Math.min(bot,end);lastEnd=end;
   }
+  // where to cut under each line of music: in the widest empty band before the next line, so marks that belong to the next line stay with it
+  staves.forEach((sv,i)=>{
+    const sh=Math.max(6,sv.bot-sv.top);
+    if(i===staves.length-1){sv.cut=Math.min(h-1,lastEnd+sh*.25);return}
+    const nx=staves[i+1];let bestA=-1,bestL=0,a=-1;
+    for(let y=Math.ceil(sv.bot)+2;y<nx.top-1;y++){if(!anyRow(y)){if(a<0)a=y;const L=y-a+1;if(L>bestL){bestL=L;bestA=a}}else a=-1}
+    if(bestA<0){let mv=1e9;for(let y=Math.ceil(sv.bot)+2;y<nx.top-1;y++){if(rowAny[y]<mv){mv=rowAny[y];bestA=y}}if(bestA<0)bestA=(sv.bot+nx.top)/2;bestL=0}
+    sv.cut=bestA+Math.min(bestL*.5,sh*.4);
+  });
   let x0=w,x1=-1;
   for(let x=0;x<w;x++){let c=0;for(let y=top;y<=bot;y++){if(dark[y*w+x]&&++c>=2)break}if(c>=2){if(x<x0)x0=x;x1=x}}
   if(x1<0)return {crop:FULL,staves:[]};
   const px=w*.012,py=h*.01;
   let crop={x0:Math.max(0,(x0-px)/w),x1:Math.min(1,(x1+px)/w),y0:Math.max(0,(top-py)/h),y1:Math.min(1,(bot+py)/h)};
   if(crop.x1-crop.x0<.3||crop.y1-crop.y0<.15)crop=FULL;
-  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h}))};
+  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h,cut:s.cut/h}))};
 }
 function cropOf(p){return st.prefs.trim&&p.ana?p.ana.crop:FULL}
 
@@ -657,25 +703,27 @@ async function nextTarget(){
   }
   return null;
 }
-function previewCut(p,c,maxH,fullW){
-  // cut between lines of music, never through one
-  const n=st.prefs.prevLines||1;const sv=(p.ana?p.ana.staves:[]).filter(s=>s.top>=c.y0-.002&&s.bot<=c.y1+.002);
+function curPv(){const p=R.pages[R.cur],m=marks();return p&&m.pv?(m.pv[p.n]||0):0}
+function previewCut(p,c,maxH,fullW,n){
+  // cut under whole lines of music, never through one
+  const sv=(p.ana?p.ana.staves:[]).filter(s=>s.top>=c.y0-.002&&s.bot<=c.y1+.002);
   const limit=c.y0+maxH/(fullW*p.ratio);
   if(!sv.length)return Math.min(c.y1,c.y0+(c.y1-c.y0)*.18*n,limit);
-  const cuts=sv.map((s,i)=>i<sv.length-1?(s.bot+sv[i+1].top)/2:Math.min(c.y1,s.bot+(s.bot-s.top)*1.2));
+  const cuts=sv.map((s,i)=>s.cut!=null?s.cut:i<sv.length-1?(s.bot+sv[i+1].top)/2:Math.min(c.y1,s.bot+(s.bot-s.top)*1.2));
   let k=Math.min(n,cuts.length)-1;
   while(k>0&&cuts[k]>limit)k--;
   return Math.min(cuts[k],c.y1);
 }
 async function updatePreview(){
   const vt=R.vt;
-  if(!st.prefs.preview||!R.pages.length||!R.g){setBand(0);return}
+  const lines=curPv();$('bPrev').classList.toggle('on',!!lines);
+  if(!lines||!R.pages.length||!R.g){setBand(0);return}
   let p;try{p=await nextTarget()}catch(e){p=null}
   if(vt!==R.vt)return;if(!p){setBand(0);return}
   if(!p.ana)await analyze(p).catch(()=>null);
   if(vt!==R.vt)return;
   const c=cropOf(p),bw=Math.min(R.g.W,fitW()),fullW=bw/(c.x1-c.x0);
-  const cut=previewCut(p,c,sc.clientHeight*.6,fullW);
+  const cut=previewCut(p,c,sc.clientHeight*.6,fullW,lines);
   const bh=Math.max(12,(cut-c.y0)*fullW*p.ratio);
   const can=await renderCanvas(p,bw,c).catch(()=>null);
   if(vt!==R.vt||!can)return;
@@ -733,33 +781,36 @@ $('bJump').onclick=()=>{if(R.mode==='jump'||R.mode==='jumpTo'){R.jumpDraft=null;
     if(label==='Other'){sheet(`<h3>Name this jump</h3><input type="text" id="jl" placeholder="2nd ending"><div class="row" style="margin-top:10px"><button class="btn pri" id="jok">Next</button></div>`);$('jok').onclick=()=>{const l=$('jl').value.trim()||'Jump';closeSheet();go(l)}}else go(label)})};
 $('bShow').onclick=()=>{st.prefs.notes=!st.prefs.notes;mark('prefs');drawChrome()};
 $('bFill').onclick=()=>{st.prefs.trim=!st.prefs.trim;mark('prefs');drawChrome();relayout();toast(st.prefs.trim?'Margins trimmed':'Full pages')};
-$('bPrev').onclick=()=>{st.prefs.preview=!st.prefs.preview;mark('prefs');drawChrome();R.vt++;showPage(R.cur,frac());toast(st.prefs.preview?'Next page preview on':'Next page preview off')};
+$('bPrev').onclick=()=>{
+  const pg=R.pages[R.cur];if(!pg)return;const cur=curPv();
+  const opts=[[0,'Off'],[1,'1 line'],[2,'2 lines'],[3,'3 lines'],[4,'4 lines']];
+  sheet(`<h3>Preview after this page</h3><p class="meta">Shows the first lines of what comes next under this page, so you can turn early during a rest. Each page keeps its own setting.</p><div class="row">${opts.map(([v,l])=>`<button class="chip ${v===cur?'on':''}" data-pv="${v}">${l}</button>`).join('')}</div>`);
+  $('sheet').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const v=+b.dataset.pv;const m=marks(true);m.pv=m.pv||{};if(v)m.pv[pg.n]=v;else delete m.pv[pg.n];mark('marks',pk());closeSheet();drawChrome();R.vt++;showPage(R.cur,frac())});
+};
 $('bLook').onclick=()=>{sheet(`<h3>Settings</h3>`+settingsHTML(true));wireSettings($('sheet'),true)};
 
 /* shared settings panel (Settings tab and in the music) */
 function settingsHTML(inReader){
   const P=st.prefs;const ch=(k,v,l)=>`<button class="chip ${P[k]===v?'on':''}" data-pref="${k}" data-val="${v}">${l}</button>`;
-  const bgTrack=`linear-gradient(90deg,${BGSTOPS.map(hex).join(',')})`;const n=P.prevLines||1;
+  const bgTrack=`linear-gradient(90deg,${BGSTOPS.map(hex).join(',')})`;
   return `<label>Turn pages by</label><div class="row">${ch('nav','swipe','Swiping')}${ch('nav','tap','Tapping the edges')}${ch('nav','both','Both')}</div>
   <label>Scrolling through a zoomed-in page</label><p class="meta" style="margin:0 0 6px">When you zoom in so the page is taller than the screen, each turn moves down the same page before going to the next one. Half a screen keeps the line you were on at the top, so you never lose your place in the music.</p><div class="row">${ch('turn','page','A full screen')}${ch('turn','half','Half a screen')}</div>
   <label>Fill the screen</label><p class="meta" style="margin:0 0 6px">Trims the side margins and the small print at the bottom of each page. The ⤢ button in the music does the same.</p><div class="row">${ch('trim',false,'Off')}${ch('trim',true,'On')}</div>
-  <label>Next page preview</label><p class="meta" style="margin:0 0 6px">Shows the first lines of the next page under the music, so you can turn early during a rest.</p><div class="row">${ch('preview',false,'Off')}${ch('preview',true,'On')}</div>
-  <label for="pvl">Preview size: <span id="pvlv">${n} line${n>1?'s':''}</span></label><input type="range" id="pvl" min="1" max="4" step="1" value="${n}">
+  <label>Show or hide the menu with</label><div class="row">${ch('menuTap','double','A double tap')}${ch('menuTap','single','A single tap')}</div>
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
-  <p class="meta" style="margin-top:14px">Double tap with one finger to show or hide the menu. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
+  <p class="meta" style="margin-top:14px">The Preview button in the music sets a next page preview for each page. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
   const live=()=>!reader.classList.contains('hidden')&&R.pages.length;
   root.querySelectorAll('[data-pref]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.pref;let v=b.dataset.val;if(v==='true')v=true;else if(v==='false')v=false;
     st.prefs[k]=v;mark('prefs');root.querySelectorAll(`[data-pref="${k}"]`).forEach(x=>x.classList.toggle('on',x===b));
-    if(live()){drawChrome();if(k==='trim'||k==='preview')relayout()}});
+    if(live()){drawChrome();if(k==='trim')relayout()}});
   let t,tp;
   const upd=()=>{st.prefs.ink=+root.querySelector('#ink').value;st.prefs.bg=+root.querySelector('#bgc').value;clearTimeout(t);t=setTimeout(()=>{applyLook();mark('prefs')},150)};
   root.querySelector('#ink').oninput=upd;root.querySelector('#bgc').oninput=upd;
-  root.querySelector('#pvl').oninput=e=>{const n=+e.target.value;st.prefs.prevLines=n;root.querySelector('#pvlv').textContent=n+' line'+(n>1?'s':'');clearTimeout(tp);tp=setTimeout(()=>{mark('prefs');if(live()){R.vt++;showPage(R.cur,frac())}},150)};
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
 }
@@ -858,10 +909,12 @@ sc.addEventListener('click',e=>{
     else finishJump(pos);
     return}
   const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
-  if(st.prefs.nav!=='swipe'){if(x<TZ){lastTap=null;return turn(-1)}if(x>1-TZ){lastTap=null;return turn(1)}}
+  if(st.prefs.nav!=='swipe'){if(x<TZ){lastTap=null;edgeTap=Date.now();return turn(-1)}if(x>1-TZ){lastTap=null;edgeTap=Date.now();return turn(1)}}
+  if(Date.now()-edgeTap<400){lastTap=null;return}
+  if(st.prefs.menuTap==='single'){reader.classList.toggle('chromeoff');return}
   dblTap(e);
 });
-const TZ=.18;let lastTap=null;
+const TZ=.18;let lastTap=null,edgeTap=0;
 function dblTap(e){
   const now=Date.now(),l=lastTap;
   if(l&&now-l.t<330&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<45){lastTap=null;reader.classList.toggle('chromeoff')}
@@ -884,9 +937,10 @@ sc.addEventListener('pointerdown',e=>{
 });
 
 /* ---------- page turning ---------- */
-function nextPage(){if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(!gotoSong(1)&&!R.queue)toast('Last page')}
-function prevPage(){if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(!gotoSong(-1,true)&&!R.queue)toast('First page')}
+function nextPage(){lastTap=null;if(R.cur<R.pages.length-1){showPage(R.cur+1,'top');reader.classList.add('chromeoff')}else if(gotoSong(1))reader.classList.add('chromeoff');else if(!R.queue)toast('Last page')}
+function prevPage(){lastTap=null;if(R.cur>0){showPage(R.cur-1,'bottom');reader.classList.add('chromeoff')}else if(gotoSong(-1,true))reader.classList.add('chromeoff');else if(!R.queue)toast('First page')}
 function turn(d){
+  lastTap=null;
   if(!R.pages.length||!R.g)return;
   const V=sc.clientHeight-reserved()-safeBottom(),top=sc.scrollTop,max=maxScrollFor();
   const step=V*(st.prefs.turn==='half'?.5:.88);
