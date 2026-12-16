@@ -569,7 +569,7 @@ function renderCanvas(p,W,c){
 /* ---------- one page at a time ---------- */
 function geom(p){const c=cropOf(p);const cw=c.x1-c.x0,ch=c.y1-c.y0;const W=fitW()*R.zoom;return {c,cw,ch,W,H:W*ch*p.ratio/cw}}
 function reserved(){return band.h?band.h+10:0}
-function maxScrollFor(){return Math.max(0,pgEl.offsetTop+R.g.H-(sc.clientHeight-reserved()-safeBottom())+8)}
+function maxScrollFor(){return Math.max(0,Math.min(sc.scrollHeight-sc.clientHeight,pgEl.offsetTop+R.g.H-(sc.clientHeight-reserved()-safeBottom())+8))}
 async function showPage(i,pos){
   if(!R.pages.length)return;
   R.cur=clamp(i,0,R.pages.length-1);const p=R.pages[R.cur];const vt=++R.vt;
@@ -850,8 +850,8 @@ function turn(d){
   if(!R.pages.length||!R.g)return;
   const V=sc.clientHeight-reserved()-safeBottom(),top=sc.scrollTop,max=maxScrollFor();
   const step=V*(st.prefs.turn==='half'?.5:.88);
-  if(d>0&&max>2&&top<max-2){sc.scrollTop=Math.min(max,top+step);placeBand();reader.classList.add('chromeoff');return}
-  if(d<0&&top>2){sc.scrollTop=Math.max(0,top-step);placeBand();reader.classList.add('chromeoff');return}
+  if(d>0&&max>4&&top<max-4){sc.scrollTop=Math.min(max,top+step);placeBand();reader.classList.add('chromeoff');return}
+  if(d<0&&top>4){sc.scrollTop=Math.max(0,top-step);placeBand();reader.classList.add('chromeoff');return}
   if(d>0)nextPage();else prevPage();
 }
 function updPgno(){$('pgno').textContent=R.pages.length?`Page ${R.cur+1} of ${R.pages.length}`:''}
