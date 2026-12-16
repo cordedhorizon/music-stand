@@ -479,7 +479,7 @@ async function loadPart(atEnd){
 /* ---------- page analysis: margins, bottom small print, staff lines ---------- */
 const anaCache=new Map();
 function analyze(p){
-  const k=p.src+'|'+p.n;if(anaCache.has(k))return anaCache.get(k);
+  const k=p.src+'|'+p.n;if(anaCache.has(k)){const c=anaCache.get(k);c.then(r=>{p.ana=r},()=>{});return c}
   const pr=(async()=>{
     const scale=700/p.w0,vp=p.pg.getViewport({scale});
     const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
