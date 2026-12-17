@@ -69,6 +69,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #pgc{position:absolute;inset:0}
 #pgc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ov{position:absolute}
+.trsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #prev{position:absolute;z-index:2;background:var(--pbg,#fff);box-shadow:0 -2px 8px #0004;border-top:3px solid #1f5fbf;cursor:pointer}
 #prev canvas{display:block}
 #prevLbl{position:absolute;left:4px;top:-3px;transform:translateY(-100%);background:#1f5fbf;color:#fff;font-size:11px;font-weight:700;padding:1px 8px;border-radius:6px 6px 0 0;white-space:nowrap;max-width:80vw;overflow:hidden;text-overflow:ellipsis}
@@ -101,11 +102,18 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #parts{display:flex;gap:6px;width:100%;overflow-x:auto;padding:2px 4px 4px;justify-content:center}
 #parts button{border:1px solid #ffffff55;border-radius:999px;min-height:32px;font-size:12px;white-space:nowrap}
 #tz{position:absolute;inset:0;z-index:1;pointer-events:none}
-#tz div{position:absolute;top:0;bottom:0;width:18%;background:#0000000f;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:300;color:#0005}
+#tz div{position:absolute;top:0;bottom:0;width:var(--tzw,18%);background:#0000000f;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:300;color:#0005}
 #tz .l{left:0;border-right:1px dashed #0002}#tz .r{right:0;border-left:1px dashed #0002}
 #reader.chromeoff #tz{display:none}
 #reader,#reader *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #parts button.on{background:var(--brass);color:#2b0a12;border-color:var(--brass)}
+#loupe{position:fixed;z-index:30;width:150px;height:150px;border-radius:50%;border:3px solid #1f5fbf;box-shadow:0 6px 18px #0006;pointer-events:none;background:var(--pbg,#fff);display:none}
+#undo{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:4;background:#222;color:#fff;border:2px solid #fff;border-radius:999px;padding:10px 18px;font-weight:700;box-shadow:0 2px 8px #0006;min-height:48px}
+#reader.placing #undo{display:none}
+#npad{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 52px);z-index:4;display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:6px}
+#npad button{border:0;border-radius:14px;background:rgba(31,95,191,.94);color:#fff;font-size:26px;font-weight:700;box-shadow:0 2px 8px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
+#npad button:active{background:#0d3d85}
+#npad .u{grid-column:2;grid-row:1}#npad .l{grid-column:1;grid-row:2}#npad .d{grid-column:2;grid-row:2}#npad .r{grid-column:3;grid-row:2}
 #hint{position:absolute;left:0;right:0;bottom:0;z-index:4;background:rgba(31,95,191,.94);color:#fff;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font-size:14px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:center;box-shadow:0 -2px 8px #0004}
 #hint #hintText{flex:0 1 auto;text-align:center}
 #hint button{background:#fff;color:#1f5fbf;border:0;border-radius:8px;padding:4px 10px;font-weight:700;min-height:36px;flex:none}
@@ -136,6 +144,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 .sw button.on{outline:3px solid var(--acc);outline-offset:2px}
 input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 .track{height:14px;border-radius:7px;margin:-6px 0 4px}
+.grid1{display:grid;gap:8px}.chip.on .meta{color:inherit;opacity:.85}.grid1 .chip{white-space:normal;line-height:1.3;padding:8px 12px;height:auto}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .list{list-style:none;padding:0;margin:8px 0}
 .list li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);min-height:48px}
@@ -190,6 +199,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
     <button id="bPrev" aria-label="Next page preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="11" rx="1"/><path d="M5 18h14M5 21h9"/></svg>Preview</button>
     <button id="bLook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</button>
   </div>
+  <canvas id="loupe"></canvas>
+  <button id="undo" class="hidden">↶ Undo</button>
+  <div id="npad" class="hidden"><button class="u" data-nd="0,-1" aria-label="Up">↑</button><button class="l" data-nd="-1,0" aria-label="Left">←</button><button class="d" data-nd="0,1" aria-label="Down">↓</button><button class="r" data-nd="1,0" aria-label="Right">→</button></div>
   <div id="hint" class="hidden"><span id="hintText"></span><button id="hintBtn" class="hidden"></button><button id="hintX">Cancel</button></div>
   <button id="back" class="hidden">↩ Back</button>
   <div id="bhint">Double tap the music to show or hide the menu</div>
@@ -206,7 +218,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=8, APP_DATE='2026-12-16';
+const APP_VERSION=9, APP_DATE='2026-12-17';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -268,7 +280,21 @@ function getSets(){
 function getSet(id){return getSets().find(s=>s.id===id)}
 
 /* ---------- saving (all on this phone) ---------- */
-function mark(kind,id){const o=kind==='prefs'?st.prefs:st[kind][id];if(o)o.t=Date.now();persist()}
+function mark(kind,id){const o=kind==='prefs'?st.prefs:st[kind][id];if(kind==='marks')undoNote(id);if(o)o.t=Date.now();persist()}
+/* undo: remember each part's marks as last saved; every change saved after that can be taken back */
+const undoBase={},undoStack=[];let undoT=0,undoing=false;
+function marksJSON(id){const o=st.marks[id];return o?JSON.stringify(Object.assign({},o,{t:0})):'null'}
+function undoReset(id){undoBase[id]=marksJSON(id);undoStack.length=0;undoHide()}
+function undoNote(id){if(undoing)return;const now=marksJSON(id),prev=undoBase[id];undoBase[id]=now;
+  if(prev==null||prev===now||id!==pk())return;undoStack.push({id,prev});if(undoStack.length>30)undoStack.shift();undoShow()}
+function undoShow(){const b=document.getElementById('undo');if(!b)return;b.classList.remove('hidden');clearTimeout(undoT);undoT=setTimeout(undoHide,6000)}
+function undoHide(){const b=document.getElementById('undo');if(b)b.classList.add('hidden')}
+function undo(){const u=undoStack.pop();if(!u||u.id!==pk()){undoHide();return}
+  const pvWas=JSON.stringify((st.marks[u.id]||{}).pv||{});
+  const o=JSON.parse(u.prev);if(o){o.t=Date.now();st.marks[u.id]=o}else delete st.marks[u.id];
+  undoing=true;mark('marks',u.id);undoing=false;undoBase[u.id]=marksJSON(u.id);
+  drawOverlays();if(JSON.stringify((st.marks[u.id]||{}).pv||{})!==pvWas){drawChrome();relayout()}
+  toast('Undone');if(undoStack.length)undoShow();else undoHide()}
 function setSync(){$('sync').textContent='Everything is kept on this phone and works with no signal.'}
 function refresh(kind){
   if(!$('reader').classList.contains('hidden')){ if(kind==='marks')drawOverlays(); if(kind==='prefs')applyLook(); }
@@ -409,6 +435,56 @@ function addSongsSheet(){
   $('asGo').onclick=()=>{$('sheet').querySelectorAll('input:checked:not(:disabled)').forEach(i=>s.entries.push({s:i.value,off:false,offParts:[]}));saveSet(s);closeSheet();renderEdit()};
 }
 
+/* ---------- reading a PDF without bookmarks: which pages are scores, solo parts or neither, and where each piece starts ---------- */
+const cleanName=t=>t.replace(/[^A-Za-z0-9 .&'’,!?-]/g,'').replace(/\s+/g,' ').trim();
+async function pageText(p){try{const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+  return tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);return {x:x/v1.width,y:y/v1.height,s:it.str.trim(),size:Math.hypot(it.transform[2],it.transform[3])}})}catch(e){return []}}
+async function classifyPages(pdf,src,onPage){
+  const out=[];
+  for(let n=1;n<=pdf.numPages;n++){if(onPage)onPage(n);
+    const pg=await pdf.getPage(n),vp=pg.getViewport({scale:1}),p={src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height};
+    const a=await analyze(p).catch(()=>({staves:[],crop:FULL}));
+    const sizes={};for(const sv of a.staves)sizes[sv.sys]=(sizes[sv.sys]||0)+1;
+    const kind=!a.staves.length?'other':Object.values(sizes).some(c=>c>=3)?'score':'part';
+    // words only: music-font symbols come through as text too, and are big
+    const tx=(await pageText(p)).filter(t=>/[A-Za-z]{2}/.test(t.s)),first=a.staves[0];let title='',label='';
+    if(tx.length&&first){
+      // the title: the largest words above the first line of music, much bigger than the page's ordinary text
+      const above=tx.filter(t=>t.y<first.top&&t.y<.25&&t.x>.15),med=[...tx.map(t=>t.size)].sort((a,b)=>a-b)[tx.length>>1]||1,big=Math.max(0,...above.map(t=>t.size));
+      if(big>med*1.5)title=cleanName(above.filter(t=>t.size>big*.9).sort((a,b)=>a.y-b.y||a.x-b.x).map(t=>t.s).join(' '));
+      // the instrument: printed left of a solo staff on a score, or in the top left corner of a part
+      if(kind==='score'){const sv=a.staves.find(x=>sizes[x.sys]>=3);label=cleanName(tx.filter(t=>t.x<sv.left&&t.y>sv.top-.01&&t.y<sv.bot+.02).map(t=>t.s).join(' '))}
+      else label=cleanName(tx.filter(t=>t.x<.15&&t.y<first.top&&t.y<.12&&t.size<big*.95&&!/^score$/i.test(t.s)).map(t=>t.s).join(' '));
+      label=label.replace(/\s+in [A-G]( ?b)?$/,'');
+    }
+    out.push({n,kind,title,label})}
+  return out}
+// pieces from the page list. starts: page numbers where a piece begins (found from titles, or typed by the player)
+function piecesFrom(info,fallback,starts){
+  const songs=[],byT={};let seg=null;
+  const norm=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'');
+  info.forEach(pg=>{
+    if(pg.kind==='other'){seg=null;return}
+    const begins=starts?starts.includes(pg.n):!!pg.title;
+    if(!seg||begins||pg.kind!==seg.kind){
+      let title=begins||!seg?(pg.title||(starts?`${fallback} ${songs.length+1}`:fallback)):seg.song.title;
+      if(starts&&!begins&&seg)title=seg.song.title;
+      let song=byT[norm(title)];if(!song){song={title,parts:[]};byT[norm(title)]=song;songs.push(song)}
+      seg={song,kind:pg.kind,part:{id:'',name:pg.kind==='score'?'Score':(pg.label||'Part'),from:pg.n,to:pg.n,label:pg.label}};song.parts.push(seg.part)}
+    else seg.part.to=pg.n});
+  for(const sg of songs){
+    sg.parts.forEach((p,i)=>{p.id=safeId(p.name.toLowerCase())+'-'+i});
+    // a solo line over a piano part gets its own part, cut from the score
+    for(const p of sg.parts.slice())if(p.name==='Score')sg.parts.splice(sg.parts.indexOf(p)+1,0,{id:p.id+'-solo',name:(p.label||'Solo')+' (solo)',from:p.from,to:p.to,solo:true,of:p.id});
+    sg.parts.forEach(p=>delete p.label)}
+  return songs.length?songs:[{title:fallback,parts:[{id:'p',name:'Part',from:1,to:info.length}]}]}
+// with bookmarks: still add a solo part next to any part whose pages are a solo-with-piano score
+function addSolos(list,info){
+  for(const sg of list){for(const p of sg.parts.slice()){const pp=info.filter(x=>x.n>=p.from&&x.n<=p.to);
+    if(!p.solo&&pp.length&&pp.filter(x=>x.kind==='score').length>pp.length/2&&!sg.parts.some(q=>q.of===p.id)){
+      const lb=(pp.find(x=>x.kind==='score'&&x.label)||{}).label;sg.parts.splice(sg.parts.indexOf(p)+1,0,{id:p.id+'-solo',name:(lb||'Solo')+' (solo)',from:p.from,to:p.to,solo:true,of:p.id})}}}
+  return list}
+
 /* ---------- add PDF from phone ---------- */
 async function sha(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return uid()}}
 $('file').onchange=async()=>{
@@ -420,16 +496,26 @@ $('file').onchange=async()=>{
     for(const f of files){
       const ab=await f.arrayBuffer();const h=await sha(ab);
       const pdf=await m.getDocument({data:new Uint8Array(ab.slice(0)),isEvalSupported:false}).promise;
-      const sp=await splitByOutline(pdf,f.name.replace(/\.pdf$/i,''));
-      found.push({f,ab,h,pdf,sp,g:f.name.replace(/\.pdf$/i,'')});
+      const g=f.name.replace(/\.pdf$/i,''),sp=await splitByOutline(pdf,g);
+      // look through the pages (up to 80) for scores with a solo line, and, without bookmarks, for where each piece starts
+      let info=null;
+      if(pdf.numPages<=80){info=await classifyPages(pdf,'file:'+h,n=>{const e=$('sheet').querySelector('h3');if(e)e.textContent=`Reading ${f.name}: page ${n} of ${pdf.numPages}\u2026`});
+        if(sp.fromOutline)addSolos(sp.list,info);else{sp.list=piecesFrom(info,g);sp.auto=sp.list.length>1||sp.list[0].parts.length>1}}
+      found.push({f,ab,h,pdf,sp,info,g});
     }
   }catch(e){sheet(`<h3>That PDF couldn\u2019t be opened</h3><p class="meta">${esc(e.message||e)}</p><button class="btn" id="ok">OK</button>`);$('ok').onclick=closeSheet;return}
-  sheet(`<h3>Add music</h3>`+found.map((x,i)=>`<div class="card"><p class="meta" style="margin-top:0">${esc(x.f.name)}: ${x.pdf.numPages} pages. ${x.sp.fromOutline?`Split by its bookmarks into ${x.sp.list.length} song${x.sp.list.length===1?'':'s'}.`:'No bookmarks, so it stays as one piece.'}</p>
+  const pr=p=>p.from===p.to?`p. ${p.from}`:`pp. ${p.from}–${p.to}`;
+  const listHTML=x=>x.sp.list.map(s=>`<li style="display:block"><b>${esc(s.title)}</b><br><span class="meta">${s.parts.map(p=>esc(p.name)+(p.solo?'':` (${pr(p)})`)).join(' · ')}</span></li>`).join('');
+  const startsOf=x=>x.sp.list.map(s=>Math.min(...s.parts.map(p=>p.from))).sort((a,b)=>a-b).join(', ');
+  sheet(`<h3>Add music</h3>`+found.map((x,i)=>`<div class="card"><p class="meta" style="margin-top:0">${esc(x.f.name)}: ${x.pdf.numPages} pages. ${x.sp.fromOutline?`Split by its bookmarks into ${x.sp.list.length} song${x.sp.list.length===1?'':'s'}.`:x.sp.auto?`No bookmarks, so the pieces were found from their titles.`:'No bookmarks, so it stays as one piece.'}</p>
   <label for="gName${i}">Group name</label><input type="text" id="gName${i}" value="${esc(x.g)}">
-  <ul class="list">${x.sp.list.map(s=>`<li><span class="sp">${esc(s.title)}</span><span class="badge">${s.parts.map(p=>esc(p.name)).join(', ')}</span></li>`).join('')}</ul>
+  <ul class="list" id="songs${i}">${listHTML(x)}</ul>
+  ${!x.sp.fromOutline&&x.info?`<label for="starts${i}">Pieces start on pages</label><input type="text" id="starts${i}" inputmode="numeric" value="${startsOf(x)}"><p class="meta" style="margin:4px 0 0">Change these to split it differently. Pages with no music (like a cover or receipt) are left out.</p>`:''}
   <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" id="mkSet${i}" checked style="width:22px;height:22px"> Also make a set list in this order</label></div>`).join('')+
   `<p class="meta" id="upMsg">The PDFs are kept on this phone.</p><div class="row"><button class="btn" id="no">Cancel</button><button class="btn pri" id="yes">Add music</button></div>`);
   $('no').onclick=closeSheet;
+  found.forEach((x,i)=>{const inp=$('starts'+i);if(!inp)return;inp.oninput=()=>{const st0=[...new Set(inp.value.split(/[^0-9]+/).map(Number).filter(n=>n>=1&&n<=x.pdf.numPages))].sort((a,b)=>a-b);
+    if(!st0.length)return;x.sp.list=piecesFrom(x.info,x.g,st0);$('songs'+i).innerHTML=listHTML(x)}});
   $('yes').onclick=async()=>{
     $('yes').disabled=true;$('upMsg').textContent='Adding\u2026';
     try{
@@ -531,19 +617,86 @@ function setZoom(z){z=clamp(z,.3,5);R.zoom=z;st.prefs.zoom[zoomKey()]=z;st.prefs
 function fitW(){return Math.max(200,sc.clientWidth-8)}
 
 async function loadPart(atEnd){
-  const gen=++R.gen;R.vt++;
+  const gen=++R.gen;R.vt++;undoReset(pk());
   pgc.replaceChildren();ovEl.innerHTML='';setBand(0);R.pages=[];
   $('loading').classList.remove('hidden');$('loading').textContent='Loading music…';
   let pdf;
   try{pdf=await openDoc(R.part.src)}catch(e){if(gen===R.gen)$('loading').textContent=(e&&e.message&&/phone/.test(e.message))?e.message:'Couldn’t load this music on this phone. Try adding its PDF again.';return}
   if(gen!==R.gen)return;
-  const pages=[];
-  for(let n=R.part.from;n<=Math.min(R.part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:R.part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
+  let pages=[];
+  if(R.part.solo){pages=await soloPages(R.part).catch(()=>[]);if(gen!==R.gen)return;if(!pages.length){$('loading').textContent='Couldn’t find the solo line in these pages.';return}}
+  else for(let n=R.part.from;n<=Math.min(R.part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:R.part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
   if(gen!==R.gen)return;
   R.pages=pages;R.zoom=getZoom();
   await showPage(atEnd?pages.length-1:0,atEnd?'bottom':'top');
   if(gen===R.gen)$('loading').classList.add('hidden');
 }
+
+/* ---------- a solo part cut from a score: the top staff of each solo-and-piano system, stacked into pages ---------- */
+async function srcPages(part){
+  const pdf=await openDoc(part.src),pages=[];
+  for(let n=part.from;n<=Math.min(part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
+  return pages}
+// where the solo staff of each system is on one score page, as page fractions; systems of fewer than three staves have no solo
+function soloStrips(a,first){
+  const S=a.staves,out=[];let firstOnPage=true;
+  for(const id of [...new Set(S.map(x=>x.sys))]){const idx=S.map((x,i)=>x.sys===id?i:-1).filter(i=>i>=0);if(idx.length<3)continue;
+    const k=idx[0],sv=S[k],sh=sv.bot-sv.top;
+    // above: tempo and section titles, back to the cut under the system before it; the piece's title on its first page
+    const pad=sh*.15,y0=first&&firstOnPage?Math.max(0,a.crop.y0):Math.max(k>0?S[k-1].cut:0,(sv.up??sv.top-sh*2.2)-pad);
+    out.push({y0,y1:sv.cut});firstOnPage=false}
+  return out}
+const soloCache=new Map();
+function soloPages(part){
+  const k=part.src+'|'+part.from+'|'+part.to;if(soloCache.has(k))return soloCache.get(k);
+  const pr=(async()=>{
+    const src=await srcPages(part),strips=[];
+    for(const [i,p] of src.entries()){const a=await analyze(p);
+      // page numbers at the top or bottom of the score pages don't belong in the solo part: blank them out
+      if(i>0)p.mask=(await pageText(p)).filter(t=>/^\d{1,3}$/.test(t.s)&&(t.y<.08||t.y>.92||t.y<.13&&(t.x>.3&&t.x<.7||t.x>.85))).map(t=>({x:t.x,y:t.y,h:t.size/p.h0}));
+      for(const s of soloStrips(a,i===0))strips.push({p,...s})}
+    if(!strips.length)return [];
+    const W=src[0].w0,H=W*src[0].ratio,gap=H*.012,top=H*.03,pages=[];let cur=null,y=0;
+    for(const s of strips){const sh=(s.y1-s.y0)*s.p.h0*(W/s.p.w0);
+      if(!cur||y+sh>H-top&&cur.length){cur=[];pages.push(cur);y=top}
+      cur.push({...s,dy:y});y+=sh+gap}
+    return pages.map((ss,i)=>compPage(part,i+1,ss,W,H));
+  })();
+  soloCache.set(k,pr);pr.catch(()=>soloCache.delete(k));return pr}
+// looks like a pdf.js page to everything else: draws its strips from the score pages, one score page at a time
+function compPage(part,n,ss,W,H){
+  const pg={
+    getViewport({scale=1,offsetX=0,offsetY=0}={}){return {width:W*scale,height:H*scale,scale,offsetX,offsetY}},
+    render({canvasContext:ctx,viewport:v,background}){return {promise:(async()=>{
+      ctx.fillStyle=background||'#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+      for(const p of [...new Set(ss.map(s=>s.p))]){const mine=ss.filter(s=>s.p===p),k=v.scale*W/p.w0;
+        const a=Math.min(...mine.map(s=>s.y0)),b=Math.max(...mine.map(s=>s.y1));
+        const c=document.createElement('canvas');c.width=Math.ceil(p.w0*k);c.height=Math.max(1,Math.ceil((b-a)*p.h0*k));
+        const cx=c.getContext('2d');await p.pg.render({canvasContext:cx,viewport:p.pg.getViewport({scale:k,offsetY:-a*p.h0*k}),background:background||'#fff'}).promise;
+        cx.fillStyle=background||'#fff';for(const m of p.mask||[])cx.fillRect((m.x-.005)*p.w0*k,(m.y-m.h*1.1-a)*p.h0*k,(.04)*p.w0*k,m.h*1.4*p.h0*k);
+        for(const s of mine){const sy=(s.y0-a)*p.h0*k,sh=(s.y1-s.y0)*p.h0*k;
+          ctx.drawImage(c,0,sy,c.width,sh,v.offsetX,v.offsetY+s.dy*v.scale,c.width,sh)}
+        c.width=0;c.height=0}})()}},
+    getTextContent:async()=>({items:[],styles:{}}),commonObjs:{has:()=>false}};
+  return {src:part.src+'#solo'+part.from+'-'+part.to,n,pg,ratio:H/W,w0:W,h0:H}}
+// the solo's name, from the label printed left of its staff on the first score page
+async function soloName(part){
+  try{const src=await srcPages(part);for(const p of src.slice(0,2)){const a=await analyze(p);const st0=soloStrips(a,true);if(!st0.length)continue;
+    const sv=a.staves.find(x=>x.cut===st0[0].y1);const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+    const t=tc.items.filter(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);return x/v1.width<sv.left&&y/v1.height>sv.top-.01&&y/v1.height<sv.bot+.02}).map(it=>it.str).join(' ');
+    const nm=t.replace(/[^A-Za-z0-9 .&]/g,'').replace(/\s+/g,' ').trim().replace(/\s+in [A-G]$/,'');if(nm.length>=3)return nm}}catch(e){}
+  return 'Solo'}
+async function makeSolo(){
+  const s=R.song,part=R.part;if(!s||!part||part.solo)return;
+  const have=s.parts.find(x=>x.solo&&x.of===part.id);
+  if(have){R.part=have;st.prefs.part[s.id]=have.id;mark('prefs');drawChrome();return loadPart()}
+  toast('Finding the solo line…',8000);
+  const spec={src:part.src,from:part.from,to:part.to};
+  const pages=await soloPages(spec).catch(()=>[]);
+  if(!pages.length){toast('No solo line over a piano part found in these pages',4000);return}
+  const np={id:safeId('solo-'+part.id),name:(await soloName(spec))+' (solo)',src:part.src,from:part.from,to:part.to,solo:true,of:part.id};
+  s.parts.splice(s.parts.indexOf(part)+1,0,np);mark('lib',s.id);
+  R.part=np;st.prefs.part[s.id]=np.id;mark('prefs');drawChrome();loadPart();toast(`Made ${np.name}: ${pages.length} page${pages.length>1?'s':''}`,3000)}
 
 /* ---------- page analysis: margins, bottom small print, staff lines ---------- */
 const anaCache=new Map();
@@ -558,7 +711,7 @@ function analyze(p){
   })();
   anaCache.set(k,pr);pr.then(r=>{p.ana=r},()=>anaCache.delete(k));return pr;
 }
-/* bar lines need a sharper picture than the page analysis: render once more at twice the size, only when measure numbers are on */
+/* bar lines need a sharper picture than the page analysis: render once more at twice the size */
 const barCache=new Map();
 function analyzeBars(p){
   const k=p.src+'|'+p.n;if(barCache.has(k)){const c=barCache.get(k);c.then(r=>{p.bars=r},()=>{});return c}
@@ -642,13 +795,23 @@ function analyzePixels(im){
     if(bestA<0){let mv=1e9;for(let y=Math.ceil(sv.bot)+2;y<nx.top-1;y++){if(rowAny[y]<mv){mv=rowAny[y];bestA=y}}if(bestA<0)bestA=(sv.bot+nx.top)/2;bestL=0}
     sv.cut=bestA+Math.min(bestL*.5,sh*.4);
   });
+  // systems: staves joined at their left end by the system's opening line (a solo staff over a piano's two staves makes one system of three)
+  const runL=y=>{y=Math.round(y);const o=y*w,need=Math.max(8,w*.03);let a=-1;for(let x=0;x<w;x++){if(lum[o+x]<200){if(a<0)a=x;if(x-a+1>=need)return a}else a=-1}return -1};
+  staves.forEach(sv=>{const a=runL(sv.top),b=runL(sv.bot),c=runL((sv.top+sv.bot)/2);sv.left=Math.min(...[a,b,c].filter(v=>v>=0),w)});
+  // how far up the markings over each staff reach (tempo, section titles), stopping at a clear gap
+  staves.forEach((sv,i)=>{const sh=Math.max(6,sv.bot-sv.top),lim=i?Math.ceil(staves[i-1].bot)+1:0;let last=Math.floor(sv.top),blank=0;
+    for(let y=Math.floor(sv.top)-1;y>=lim;y--){if(rowAny[y]>=2){last=y;blank=0}else if(++blank>sh*1.1)break}sv.up=last});
+  let sys=0;staves.forEach((sv,i)=>{if(i===0){sv.sys=0;return}const pv=staves[i-1];let ok=false;
+    if(Math.abs(pv.left-sv.left)<w*.02){const L=Math.round(Math.min(pv.left,sv.left)),ya=Math.ceil(pv.bot)+1,yb=Math.floor(sv.top)-1;
+      if(yb>ya)for(let x=Math.max(1,L-3);x<=Math.min(w-2,L+4)&&!ok;x++){let c=0;for(let y=ya;y<=yb;y++){const o=y*w;if(Math.min(lum[o+x-1],lum[o+x],lum[o+x+1])<170)c++}if(c>=(yb-ya+1)*.85)ok=true}}
+    sv.sys=ok?sys:++sys});
   let x0=w,x1=-1;
   for(let x=0;x<w;x++){let c=0;for(let y=top;y<=bot;y++){if(dark[y*w+x]&&++c>=2)break}if(c>=2){if(x<x0)x0=x;x1=x}}
   if(x1<0)return {crop:FULL,staves:[]};
   const px=w*.012,py=h*.01;
   let crop={x0:Math.max(0,(x0-px)/w),x1:Math.min(1,(x1+px)/w),y0:Math.max(0,(top-py)/h),y1:Math.min(1,(bot+py)/h)};
   if(crop.x1-crop.x0<.3||crop.y1-crop.y0<.15)crop=FULL;
-  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h,cut:s.cut/h}))};
+  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h,cut:s.cut/h,left:s.left/w,sys:s.sys,up:s.up/h}))};
 }
 /* bar lines in one staff: thin vertical lines that run from the top staff line to the bottom one and stop there.
    Gives where each measure starts (as fractions of the page width) and whether the line ends with a bar line. */
@@ -777,8 +940,96 @@ function findBars(lum,w,h,sv){
     let busy=0;if(!hbar&&num){const cx=(x0+x1)/2;for(let y=Math.round(top+sp*.2);y<=Math.round(bot-sp*.2);y++){const off=((y-top)/sp)%1;if(off<.25||off>.75)continue;for(let x=Math.round(x0+sp*.3);x<x1-sp*.3;x++)if(Math.abs(x-cx)>sp*1.6&&dk(x,y))busy++}}
     if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0})});
   const pn=readLineNum(dk,left,top,bot,sp);
-  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,rests,printed:pn};
+  const hd=findHeads(lum,w,h,top,sp,left,right,bars);
+  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn,heads:hd.heads,ks:hd.ks,kc:hd.kc,accs:hd.accs};
 }
+/* noteheads on one staff, for the transposition helper: dark ovals a space tall sitting on a line or in a space,
+   with room above or below (so letters and time signatures don't count). k = half spaces down from the top line. */
+function findHeads(lum,w,h,top,sp,left,right,bars){
+  const D=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&lum[y*w+x]<150,half=sp/2;
+  const lineRow=y=>{const k=(y-top)/sp;return k>-.15&&k<4.15&&Math.abs(k-Math.round(k))*sp<=Math.max(1.5,sp*.14)};
+  const rx=sp*.62,ry=sp*.47,cands=[];
+  const inBar=x=>bars.some(g=>x>=g.a-sp*.7&&x<=g.b+sp*.7);
+  const ov=(cx,cy)=>{let n=0,t=0,ni=0,ti=0,nr=0,tr=0;
+    for(let y=Math.round(cy-ry);y<=Math.round(cy+ry);y++){const dy=(y-cy)/ry;
+      for(let x=Math.round(cx-rx);x<=Math.round(cx+rx);x++){const dx=(x-cx)/rx,r=dx*dx+dy*dy;if(r>1)continue;const d=D(x,y);t++;if(d)n++;
+        if(lineRow(y))continue;if(r<.16){ti++;if(d)ni++}else if(r>.5){tr++;if(d)nr++}}}
+    return {fill:t?n/t:0,inner:ti?ni/ti:1,ring:tr?nr/tr:0}};
+  // a ledger line through or next to a head out of the staff
+  const ledger=(cx,y)=>{let n=0,t=0;y=Math.round(y);for(let x=Math.round(cx-sp*.85);x<=Math.round(cx+sp*.85);x++){t++;if(D(x,y)||D(x,y-1)||D(x,y+1))n++}return n>=t*.85};
+  const room=(cx,cy,dir)=>{let n=0,t=0;const y0=cy+dir*sp*.8,y1=cy+dir*sp*1.05;
+    for(let y=Math.round(Math.min(y0,y1));y<=Math.round(Math.max(y0,y1));y++){if(lineRow(y))continue;for(let x=Math.round(cx-sp*.3);x<=Math.round(cx+sp*.3);x++){t++;if(D(x,y))n++}}return !t||n/t<.45};
+  // what opens the line: the clef, then the key signature's sharps or flats, then maybe a time signature. Notes come after.
+  const yA=Math.round(top-sp*1.6),yB=Math.round(top+sp*5);
+  // the staff lines right here (a scan can drift a few pixels from where the whole line says)
+  const xL=Math.round(left),xR=Math.min(w-1,Math.round(left+sp*16)),ly=[0,1,2,3,4].map(i=>{const y0=Math.round(top+i*sp);let by=y0,bc=-1;for(let y=y0-3;y<=y0+3;y++){let c=0;for(let x=xL;x<=xR;x++)if(D(x,y))c++;if(c>bc){bc=c;by=y}}return by});
+  const lt=Math.max(1,Math.round(sp*.1)),lineRowL=y=>ly.some(v=>Math.abs(y-v)<=lt);
+  const colInk=x=>{let n=0,a=1e9,b=-1;for(let y=yA;y<=yB;y++){if(lineRowL(y))continue;if(D(x,y)){n++;if(y<a)a=y;b=y}}return {n,a,b}};
+  const objs=[];{let o=null;for(let x=Math.round(left);x<Math.min(right,left+sp*16);x++){const c=colInk(x);
+    if(c.n>0){if(o&&x-o.x1<=1){o.x1=x;o.a=Math.min(o.a,c.a);o.b=Math.max(o.b,c.b);o.cols.push(c)}else objs.push(o={x0:x,x1:x,a:c.a,b:c.b,cols:[c]})}}}
+  // a flat's stem and its bowl can come apart where a staff line is left out: join pieces that sit close and stay narrow
+  for(let i=0;i+1<objs.length;i++){const a=objs[i],b=objs[i+1];if(b.x0-a.x1<=Math.max(2,sp*.2)&&b.x1-a.x0+1<=sp*1.1&&a.b-a.a<sp*4){
+    for(let x=a.x1+1;x<b.x0;x++)a.cols.push({n:0,a:1e9,b:-1});a.cols.push(...b.cols);a.x1=b.x1;a.a=Math.min(a.a,b.a);a.b=Math.max(a.b,b.b);objs.splice(i+1,1);i--}}
+  let ks=0,musicX=left+sp*2.6;{let i=0;
+    while(objs[i]&&(objs[i].x1-objs[i].x0+1)<sp*.4&&i<2)i++;// the line that opens the system
+    if(objs[i]&&objs[i].b-objs[i].a>sp*4.2){musicX=objs[i].x1+1;i++}// the clef
+    let sh=0,fl=0;
+    for(;i<objs.length;i++){const o=objs[i],ht=(o.b-o.a)/sp,wd=(o.x1-o.x0+1)/sp;
+      if(ht>=1.6&&ht<=3.4&&wd<=1.45&&(sh||fl)&&o.x0-musicX>sp*1.3)break;// too far after the last one: an accidental on the first note
+      if(ht>=1.6&&ht<=3.4&&wd<=1.45){// strokes: columns with a tall dark run
+        // a sharp: two tall strokes, a third of a space or more apart; a flat: one, at its left
+        const gs=[];let prev=-9;o.cols.forEach((c,j)=>{if(c.n>=sp*1.3){if(j-prev>1)gs.push(j);prev=j}});
+        // (a scanned sharp's strokes can break up, so it is enough that a tall stroke stands in its right half too; a flat's right side is only its bowl)
+        const two=gs.length>=2&&gs.at(-1)-gs[0]>=sp*.3||o.cols.some((c,j)=>j>o.cols.length*.55&&c.n>=sp*1.3);
+        if(wd>=.7&&two)sh++;else if(wd<1.12&&gs.length)fl++;else break;musicX=o.x1+1}
+      else if(ht>=3.2&&ht<=4.8&&wd>=.9&&wd<=2.2&&o.a>=top-sp*.35&&o.b<=top+sp*4.35&&(sh||fl||i<=2)){musicX=o.x1+1;break}// time signature (a note's stem would reach past the staff)
+      else break}
+    ks=sh&&!fl?Math.min(7,sh):fl&&!sh?-Math.min(7,fl):0}
+  // an open notehead: dark all the way round its outline (where no staff line runs), and not part of something wider
+  const closed=(cx,cy)=>{let n=0,t=0;for(let a=0;a<16;a++){const c=Math.cos(a*Math.PI/8),s=Math.sin(a*Math.PI/8);let hit=false,line=false;
+      for(let r=.62;r<=1.12;r+=.1){const x=Math.round(cx+c*rx*r),y=Math.round(cy+s*ry*r);if(lineRow(y))line=true;if(D(x,y))hit=true}
+      if(line&&Math.abs(s)>.5)continue;t++;if(hit)n++}
+    if(t<8||n<t*.88)return false;
+    let side=0;for(const dx of [-1,1]){let d=0,tt=0;for(let y=Math.round(cy-ry*.3);y<=Math.round(cy+ry*.3);y++){if(lineRow(y))continue;tt++;if(D(Math.round(cx+dx*rx*1.35),y))d++}if(tt&&d/tt>.5)side++}
+    return side<2};
+  // or an outline round a light hole: light pixels near the middle that can't be reached from outside the head
+  const hole=(cx,cy)=>{const xa=Math.round(cx-sp*.85),xb=Math.round(cx+sp*.85),ya=Math.round(cy-sp*.62),yb=Math.round(cy+sp*.62),W=xb-xa+1,H=yb-ya+1;
+    const seen=new Uint8Array(W*H),q=[];const lt=(x,y)=>!D(xa+x,ya+y);
+    for(let x=0;x<W;x++)for(const y of [0,H-1])if(lt(x,y)&&!seen[y*W+x]){seen[y*W+x]=1;q.push(x,y)}
+    for(let y=0;y<H;y++)for(const x of [0,W-1])if(lt(x,y)&&!seen[y*W+x]){seen[y*W+x]=1;q.push(x,y)}
+    while(q.length){const y=q.pop(),x=q.pop();for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=W||Y>=H||seen[Y*W+X]||!lt(X,Y))continue;seen[Y*W+X]=1;q.push(X,Y)}}
+    let n=0,sx=0,sy=0,x0=1e9,x1=-1,y0=1e9,y1=-1;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(lt(x,y)&&!seen[y*W+x]){n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+    if(n<Math.max(3,W*H*.02))return false;
+    return Math.abs(xa+sx/n-cx)<sp*.3&&Math.abs(ya+sy/n-cy)<sp*.22&&x1-x0<=sp*1.25&&y1-y0<=sp*.7?{a:xa+x0,b:xa+x1}:false};
+  // upright strokes beside a hole tell a sharp, flat or natural from an open notehead (whose stem goes one way only, up on the right or down on the left)
+  const vrun=(xa,xb,ya,yb)=>{for(let x=Math.round(xa);x<=Math.round(xb);x++){let gap=0,ok=true;for(let y=Math.round(ya);y<=Math.round(yb);y++){if(!D(x,y)&&++gap>1){ok=false;break}}if(ok)return true}return false};
+  const accKind=(hb,cy)=>{const L=[hb.a-sp*.35,hb.a+sp*.05],Rr=[hb.b-sp*.05,hb.b+sp*.35];
+    const lu=vrun(...L,cy-sp*1.1,cy-sp*.35),ld=vrun(...L,cy+sp*.35,cy+sp*1.1),ru=vrun(...Rr,cy-sp*1.1,cy-sp*.35),rd=vrun(...Rr,cy+sp*.35,cy+sp*1.1);
+    if((lu||ru)&&(ld||rd)&&(lu+ld+ru+rd)>=3)return 's';if(lu&&rd)return 'n';if(lu&&!ld&&!rd)return 'f';if(lu||(ru&&rd)||(lu&&ld))return 'x';return ''};
+  const accs=[];
+  const x0=Math.round(musicX+sp*.15),x1=Math.round(right-sp*.6);
+  for(let k=-6;k<=14;k++){const cy=top+k*half;
+    for(let x=x0;x<=x1;x++){if(inBar(x))continue;const o=ov(x,cy);
+      const solid=o.fill>=.8;let hollow=false;
+      if(!solid&&o.fill>=.33){const hb=hole(x,cy);if(hb){const a=accKind(hb,cy);if(a){if(a!=='x')accs.push({x,k,t:a,s:o.fill});continue}hollow=true}}
+      if(!solid&&!hollow)continue;
+      if(!room(x,cy,-1)&&!room(x,cy,1))continue;
+      // a time signature just after a bar line: digits fill both halves of the staff
+      if(bars.some(g=>x>g.b&&x-g.b<sp*2.4)){const dens=(y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){if(lineRow(y))continue;for(let xx=Math.round(x-sp*.3);xx<=Math.round(x+sp*.3);xx++){t++;if(D(xx,y))n++}}return t?n/t:0};
+        if(dens(top+sp*.3,top+sp*1.7)>.3&&dens(top+sp*2.3,top+sp*3.7)>.3)continue}
+      if(k>9||k<-1){let ok=true;if(k>8){for(let j=10;j<=k;j+=2)if(!ledger(x,top+j*half))ok=false}else{for(let j=-2;j>=k;j-=2)if(!ledger(x,top+j*half))ok=false}if(!ok)continue}
+      cands.push({x,k,s:solid?o.fill:o.ring*.9,hollow})}}
+  cands.sort((a,b)=>b.s-a.s);const heads=[];
+  for(const c of cands)if(!heads.some(q=>Math.abs(q.x-c.x)<sp*.9&&Math.abs(q.k-c.k)<=1))heads.push(c);
+  heads.sort((a,b)=>a.x-b.x);
+  accs.sort((a,b)=>b.s-a.s);const ac=[];for(const a of accs)if(!ac.some(q=>Math.abs(q.x-a.x)<sp*.8&&Math.abs(q.k-a.k)<=1||Math.abs(q.x-a.x)<sp*.5&&Math.abs(q.k-a.k)<=2))ac.push(a);
+  // each sharp, flat or natural goes with the next note to its right on the same line or space
+  for(const a of ac){const hn=heads.find(q=>q.x>a.x&&q.x-a.x<sp*2.6&&Math.abs(q.k-a.k)<=0);if(hn)hn.acc=a.t;else a.free=true}
+  // a key change: loose sharps or flats in a row just after a bar line
+  const kc=[];for(const g of bars){const run=ac.filter(a=>a.free&&a.x>g.b&&a.x<g.b+sp*9).sort((a,b)=>a.x-b.x);const seq=[];for(const a of run){if(seq.length&&a.x-seq.at(-1).x>sp*1.6)break;if(!seq.length&&a.x-g.b>sp*2.5)break;seq.push(a)}
+    if(!seq.length)continue;const sN=seq.filter(a=>a.t==='s').length,fN=seq.filter(a=>a.t==='f').length;kc.push({x:g.b/w,ks:sN&&!fN?Math.min(7,sN):fN&&!sN?-Math.min(7,fN):0})}
+  return {heads:heads.map(q=>({x:q.x/w,k:q.k,o:q.hollow?1:0,a:q.acc||undefined})),ks,kc,accs:ac.map(a=>({x:a.x/w,k:a.k,t:a.t}))}}
 function cropOf(p){return st.prefs.trim&&p.ana?p.ana.crop:FULL}
 
 /* ---------- rendering, with a small cache so turns are instant ---------- */
@@ -877,7 +1128,8 @@ async function nextTarget(){
   if(R.queue&&R.idx+1<R.queue.length){
     const en=R.queue[R.idx+1];const s=song(en.s);if(!s)return null;
     const parts=visibleParts(s,en);const p=parts.find(x=>x.id===st.prefs.part[s.id])||parts[0];
-    const k=p.src+'|'+p.from;if(R.nextCache&&R.nextCache.k===k)return R.nextCache.o;
+    const k=p.src+'|'+p.from+(p.solo?'|solo':'');if(R.nextCache&&R.nextCache.k===k)return R.nextCache.o;
+    if(p.solo){const ps=await soloPages(p).catch(()=>[]);if(!ps.length)return null;const o={...ps[0],label:s.title};R.nextCache={k,o};return o}
     const doc=await openDoc(p.src);const pg=await doc.getPage(p.from);const vp=pg.getViewport({scale:1});
     const o={src:p.src,n:p.from,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height,label:s.title};R.nextCache={k,o};return o;
   }
@@ -922,7 +1174,7 @@ function placeBand(){
   const pageBot=pgEl.offsetTop+R.g.H-sc.scrollTop+10;
   prevEl.style.top=Math.max(40,pageBot)+'px';prevEl.style.visibility=pageBot<sc.clientHeight?'visible':'hidden';prevEl.style.left=Math.max(0,(sc.clientWidth-band.w)/2)+'px';
 }
-prevEl.onclick=e=>{if(R.mode!=='read')return;const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;if(st.prefs.nav!=='swipe'&&x<TZ)turn(-1);else nextPage()};
+prevEl.onclick=e=>{if(R.mode!=='read')return;const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;if(st.prefs.nav!=='swipe'&&x<tzw())turn(-1);else nextPage()};
 
 /* look: ink & background */
 function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
@@ -943,23 +1195,27 @@ function drawOverlays(){
     if(j.from.page===p.n) h+=`<button class="jfrom" data-jf="${esc(j.id)}" style="left:${j.from.x*100}%;top:${j.from.y*100}%;font-size:calc(var(--w) * 0.028)">${esc(j.label)} ↘</button>`;
     if(j.to&&j.to.page===p.n) h+=`<button class="jto" data-jt="${esc(j.id)}" style="left:${j.to.x*100}%;top:${j.to.y*100}%;font-size:calc(var(--w) * 0.024)">◎ ${esc(j.label)}</button>`;
   }
-  if(st.prefs.bars){const L=barList();
-    if(L){R.barItems=L;const ns=R.pages.map(q=>q.numStyle).find(Boolean);
+  // measures are always numbered (copying marks between parts uses them); the setting only shows or hides the numbers
+  {const L=barList();
+    if(L&&!st.prefs.bars)R.barItems=L;
+    else if(L){R.barItems=L;const ns=R.pages.map(q=>q.numStyle).find(Boolean);
       // a scan has no text to copy from, so size ours like the digits printed at the line starts
       const ph=R.pages.flatMap(q=>q.bars||[]).map(r=>r&&r.printed&&r.printed.sure?r.printed.h:0).find(Boolean);
       L.forEach((b,i)=>{if(b.page!==p.n||!b.shown&&!b.fixed)return;
         const fs=ns?ns.size:ph?ph*b.sp*p.ratio/.7:b.sp*p.ratio*1.9,ff=ns&&ns.sans?'font-family:Helvetica,Arial,sans-serif;':'',fst=(ns&&ns.italic?'font-style:italic;':'')+(ns&&ns.bold?'font-weight:700;':'');
         h+=`<div class="mnum${b.fixed?' fixed':''}${b.first?' first':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.5)*100}%;font-size:calc(var(--w) * ${fs.toFixed(4)});${ff}${fst}">${b.label}</div>`})}
-    else{const part=R.part;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
+    else{const part=R.part;R.barItems=null;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
+  h=trSvg(p)+h;trApply();
   ovEl.innerHTML=h;
 }
 /* measure numbers for the whole part, from the bar lines found on each page, with the player's fixes */
-function barList(){
-  if(!R.pages.length||!R.pages.every(q=>q.ana&&q.bars))return null;
-  const fx=marks().bars||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[];
+function barList(){return barListFor(R.pages,marks())}
+function barListFor(pages,mk){
+  if(!pages.length||!pages.every(q=>q.ana&&q.bars))return null;
+  const fx=(mk&&mk.bars)||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[];
   // first pass: the measures on each line of music, with how many bars each one counts for
   const lines=[];let cont=false;
-  for(const p of R.pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
+  for(const p of pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
     if(!sv.starts||!sv.starts.length&&!add.length)return;
     const sh=sv.bot-sv.top,on=a=>a.page===p.n&&a.y>=sv.top-sh*.7&&a.y<=sv.bot+sh*.7,near=(a,x)=>on(a)&&Math.abs(a.x-x)<.015;
     const cont0=cont;let xs=(cont?sv.starts.slice(1):sv.starts.slice()).filter(x=>!del.some(d=>near(d,x)));
@@ -980,10 +1236,10 @@ function barList(){
   lines.forEach((L,k)=>{
     if(L.pr&&!L.ms[0].o){const nx=lines[k+1]&&lines[k+1].pr;
       if(L.pr.text||L.pr.n===n||nx&&nx.n-L.pr.n===L.count&&L.pr.n>=1)n=L.pr.n}
-    for(const m of L.ms){if(m.o)n=m.o.n;
-      out.push({page:L.p.n,x:m.x,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
+    L.ms.forEach((m,mi)=>{if(m.o)n=m.o.n;
+      out.push({page:L.p.n,x:m.x,x1:(L.ms[mi+1]||{}).x??L.sv.right??.97,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
         label:m.len>1?`${n}–${n+m.len-1}`:m.unknown?`${n}–?`:`${n}`,fixed:!!m.o||m.fixed});
-      n+=m.len}
+      n+=m.len})
   });
   return out;
 }
@@ -1008,7 +1264,7 @@ function setMode(m,text,btn){
   $('hint').classList.toggle('hidden',m==='read');$('hintText').textContent=text||'';
   const hb=$('hintBtn');hb.classList.toggle('hidden',!btn);if(btn){hb.textContent=btn.label;hb.onclick=btn.fn}
 }
-$('hintX').onclick=()=>{R.jumpDraft=null;R.jumpEdit=null;setMode('read')};
+$('hintX').onclick=()=>{R.jumpDraft=null;R.jumpEdit=null;if(R.nudge){const N=R.nudge;N.pt.x=N.o.x;N.pt.y=N.o.y;R.nudge=null;$('npad').classList.add('hidden');loupeHide();drawOverlays()}setMode('read')};
 $('bNote').onclick=()=>R.mode==='note'?setMode('read'):setMode('note','Tap the music where the note goes');
 $('bJump').onclick=()=>{if(R.mode==='jump'||R.mode==='jumpTo'){R.jumpDraft=null;return setMode('read')}
   sheet(`<h3>Add a jump</h3><p class="meta">Pick the mark, tap where it is on the music, then tap where it sends you. You can turn pages to reach it. While playing, tap the blue mark to jump and ↩ Back to return.</p><div class="grid2">${JUMPS.map(j=>`<button class="btn" data-j="${esc(j)}">${esc(j)}</button>`).join('')}</div>`);
@@ -1024,12 +1280,13 @@ function editAcc(n){
   sheet(`<h3>Accidental</h3><div class="row">${ACCS.map(([a,l])=>`<button class="chip ${a===n.text?'on':''}" data-acc="${a}" aria-label="${l}" style="font-size:22px;min-width:52px;font-family:'Apple Symbols','Segoe UI Symbol',serif">${a}</button>`).join('')}</div>
   <label>Color</label><div class="sw">${ACOLS.map(c=>`<button data-c="${c}" style="background:${c}" class="${c===n.color?'on':''}" aria-label="Color"></button>`).join('')}</div>
   <label>Size</label><div class="row">${[['S',.026],['M',.035],['L',.048]].map(([l,v])=>`<button class="chip ${Math.abs((n.size||.035)-v)<.001?'on':''}" data-sz="${v}">${l}</button>`).join('')}</div>
-  <p class="meta">Drag it to move it.</p>
-  <div class="row" style="margin-top:12px"><button class="btn ghost" id="adel" style="color:var(--acc)">Delete</button><span class="sp"></span><button class="btn pri" id="aok">Done</button></div>`);
+  <p class="meta">Drag it to move it, or nudge it a little at a time.</p>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="adel" style="color:var(--acc)">Delete</button><button class="btn" id="anudge">Nudge</button><span class="sp"></span><button class="btn pri" id="aok">Done</button></div>`);
   const sh=$('sheet'),upd=()=>{mark('marks',pk());drawOverlays()};
   sh.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{n.text=b.dataset.acc;sh.querySelectorAll('[data-acc]').forEach(x=>x.classList.toggle('on',x===b));upd()});
   sh.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{n.color=b.dataset.c;sh.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b));upd()});
   sh.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>{n.size=+b.dataset.sz;sh.querySelectorAll('[data-sz]').forEach(x=>x.classList.toggle('on',x===b));upd()});
+  $('anudge').onclick=()=>nudge(n,`[data-note="${n.id}"]`);
   $('aok').onclick=closeSheet;$('adel').onclick=()=>{m.notes=m.notes.filter(x=>x!==n);upd();closeSheet()};
 }
 $('bShow').onclick=()=>{st.prefs.notes=!st.prefs.notes;mark('prefs');drawChrome()};
@@ -1044,33 +1301,41 @@ $('bLook').onclick=()=>{sheet(`<h3>Settings</h3>`+settingsHTML(true));wireSettin
 
 /* shared settings panel (Settings tab and in the music) */
 function settingsHTML(inReader){
-  const P=st.prefs;const ch=(k,v,l)=>`<button class="chip ${P[k]===v?'on':''}" data-pref="${k}" data-val="${v}">${l}</button>`;
+  const P=st.prefs;const ch=(k,v,l)=>`<button class="chip ${String(P[k]??'')===String(v)?'on':''}" data-pref="${k}" data-val="${v}">${l}</button>`;
   const bgTrack=`linear-gradient(90deg,${BGSTOPS.map(hex).join(',')})`;
   return `<label>Turn pages by</label><div class="row">${ch('nav','swipe','Swiping')}${ch('nav','tap','Tapping the edges')}${ch('nav','both','Both')}</div>
+  <label for="tzr">Size of the tap areas for turning pages</label><p class="meta" style="margin:0 0 6px">How far in from each side of the screen a tap turns the page, when turning by tapping. Now <b id="tzv">${P.tz||18}%</b> of the width on each side.</p><input type="range" id="tzr" min="8" max="40" step="1" value="${P.tz||18}">
   <label>Scrolling through a zoomed-in page</label><p class="meta" style="margin:0 0 6px">When you zoom in so the page is taller than the screen, each turn moves down the same page before going to the next one. Half a screen keeps the line you were on at the top, so you never lose your place in the music.</p><div class="row">${ch('turn','page','A full screen')}${ch('turn','half','Half a screen')}</div>
   <label>Fill the screen</label><p class="meta" style="margin:0 0 6px">Trims the side margins and the small print at the bottom of each page. The ⤢ button in the music does the same.</p><div class="row">${ch('trim',false,'Off')}${ch('trim',true,'On')}</div>
   <label>Measure numbers</label><p class="meta" style="margin:0 0 6px">Numbers every measure, found from the bar lines. If one is wrong, hold the number in the music to fix it.</p><div class="row">${ch('bars',false,'Off')}${ch('bars',true,'On')}</div>
   <label>Show or hide the menu with</label><div class="row">${ch('menuTap','double','A double tap')}${ch('menuTap','single','A single tap')}</div>
+  <label>Hide the menu by itself</label><p class="meta" style="margin:0 0 6px">Tucks the menu away when you haven't touched the screen for a while.</p><div class="row">${ch('autoHide',0,'Never')}${ch('autoHide',3,'After 3 seconds')}${ch('autoHide',6,'After 6 seconds')}${ch('autoHide',10,'After 10 seconds')}</div>
+  <label>Notes, accidentals and jumps</label><p class="meta" style="margin:0 0 6px">Locked keeps them from being dragged by accident while you play. You can still tap them to change them, and nudge them from there.</p><div class="row">${ch('lock',false,'Can be dragged')}${ch('lock',true,'Locked')}</div>
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
+  ${inReader?`<label>This part</label><div class="grid1"><button class="btn" id="trMk">Transpose…</button><button class="btn" id="copyMk">Copy notes and jumps from another part…</button>${R.part&&!R.part.solo?'<button class="btn" id="mkSolo">Make a solo part from this score</button><p class="meta" style="margin:0">For a solo with piano: keeps only the solo line of each system, as its own part.</p>':''}</div>`:''}
   <p class="meta" style="margin-top:14px">The Preview button in the music sets a next page preview for each page. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
   const live=()=>!reader.classList.contains('hidden')&&R.pages.length;
   root.querySelectorAll('[data-pref]').forEach(b=>b.onclick=()=>{
-    const k=b.dataset.pref;let v=b.dataset.val;if(v==='true')v=true;else if(v==='false')v=false;
+    const k=b.dataset.pref;let v=b.dataset.val;if(v==='true')v=true;else if(v==='false')v=false;else if(/^\d+$/.test(v))v=+v;
     st.prefs[k]=v;mark('prefs');root.querySelectorAll(`[data-pref="${k}"]`).forEach(x=>x.classList.toggle('on',x===b));
     if(live()){drawChrome();if(k==='trim')relayout();if(k==='bars')drawOverlays()}});
   let t,tp;
   const upd=()=>{st.prefs.ink=+root.querySelector('#ink').value;st.prefs.bg=+root.querySelector('#bgc').value;clearTimeout(t);t=setTimeout(()=>{applyLook();mark('prefs')},150)};
-  root.querySelector('#ink').oninput=upd;root.querySelector('#bgc').oninput=upd;
+  root.querySelector('#ink').oninput=upd;
+  const tzr=root.querySelector('#tzr');tzr.oninput=()=>{st.prefs.tz=+tzr.value;root.querySelector('#tzv').textContent=tzr.value+'%';if(live()){updTz();$('tz').classList.toggle('hidden',st.prefs.nav==='swipe')}clearTimeout(tp);tp=setTimeout(()=>mark('prefs'),300)};root.querySelector('#bgc').oninput=upd;
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
+  const cm=root.querySelector('#copyMk');if(cm)cm.onclick=copyMenu;
+  const tm=root.querySelector('#trMk');if(tm)tm.onclick=transposeMenu;
+  const ms=root.querySelector('#mkSolo');if(ms)ms.onclick=()=>{closeSheet();makeSolo()};
 }
 function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.panAt=null;R.vt++;showPage(R.cur,{frac:f?Math.max(0,f.frac):0,fx:0})}
 function updZoomBtn(){$('bZoom').classList.toggle('hidden',Math.abs((R.zoom??1)-1)<.01&&!R.panned)}
-function updTz(){$('tz').classList.toggle('hidden',st.prefs.nav==='swipe'||R.mode!=='read')}
+function updTz(){$('tz').classList.toggle('hidden',st.prefs.nav==='swipe'||R.mode!=='read');$('tz').style.setProperty('--tzw',(st.prefs.tz||18)+'%')}
 $('bZoom').onclick=()=>{resetZoom();toast('Zoom reset')};
 
 /* screen wake lock */
@@ -1085,7 +1350,7 @@ function editNote(n,isNew){
   sheet(`<h3>${isNew?'New note':'Edit note'}</h3><textarea id="nt" placeholder="Breathe here, play softer…">${esc(n.text||'')}</textarea>
   <label>Color</label><div class="sw">${COLORS.map(c=>`<button data-c="${c}" style="background:${c}" class="${c===n.color?'on':''}" aria-label="Color"></button>`).join('')}</div>
   <label>Size</label><div class="row">${[['S',.022],['M',.03],['L',.042]].map(([l,v])=>`<button class="chip ${Math.abs((n.size||.03)-v)<.001?'on':''}" data-sz="${v}">${l}</button>`).join('')}</div>
-  <div class="row" style="margin-top:16px"><button class="btn ghost" id="ndel" style="color:var(--acc)">Delete</button><span class="sp"></span><button class="btn pri" id="nok">Done</button></div>`);
+  <div class="row" style="margin-top:16px"><button class="btn ghost" id="ndel" style="color:var(--acc)">Delete</button>${isNew?'':'<button class="btn" id="nnudge">Nudge</button>'}<span class="sp"></span><button class="btn pri" id="nok">Done</button></div>`);
   const ta=$('nt');setTimeout(()=>ta.focus(),50);
   $('sheet').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{n.color=b.dataset.c;$('sheet').querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
   $('sheet').querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>{n.size=+b.dataset.sz;$('sheet').querySelectorAll('[data-sz]').forEach(x=>x.classList.toggle('on',x===b))});
@@ -1094,6 +1359,7 @@ function editNote(n,isNew){
     mark('marks',pk());drawOverlays();
     if(isNew&&!del&&txt&&!st.prefs.noteTip){st.prefs.noteTip=1;mark('prefs');toast('Tap a note to change or delete it. Drag it to move it.',5000)}};
   $('nok').onclick=()=>finish(false);$('ndel').onclick=()=>finish(true);
+  if(!isNew)$('nnudge').onclick=()=>{finish(false);if(m.notes.includes(n))nudge(n,`[data-note="${n.id}"]`)};
   sheetClose=()=>finish(false);
 }
 
@@ -1147,11 +1413,227 @@ sc.addEventListener('touchcancel',()=>{if(pinch){pgEl.style.transform='';pinch=n
 document.addEventListener('gesturestart',e=>e.preventDefault());
 sc.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const f=frac();setZoom(R.zoom*(e.deltaY<0?1.1:.9));R.vt++;showPage(R.cur,f)},{passive:false});
 
+/* magnifier: while a finger drags or aims, show what is under it, bigger, above the finger */
+const loupe=$('loupe'),LPX=150,LZ=2.2;
+function loupeShow(px,py,fx,fy,at){
+  // px,py: the spot to magnify (screen px). fx,fy: where the finger is, so the loupe sits clear of it.
+  const can=pgc.firstChild;if(!can||!can.getContext)return;
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  if(loupe.width!==LPX*dpr||loupe.height!==LPX*dpr){loupe.width=LPX*dpr;loupe.height=LPX*dpr}
+  const x=loupe.getContext('2d'),cr=can.getBoundingClientRect(),k=can.width/cr.width,half=LPX/2/LZ;
+  x.setTransform(1,0,0,1,0,0);x.fillStyle=getComputedStyle(reader).getPropertyValue('--pbg')||'#fff';x.fillRect(0,0,loupe.width,loupe.height);
+  x.setTransform(dpr*LZ,0,0,dpr*LZ,dpr*(LPX/2-px*LZ),dpr*(LPX/2-py*LZ));// screen px -> loupe
+  x.imageSmoothingQuality='high';
+  x.drawImage(can,(px-half-cr.left)*k,(py-half-cr.top)*k,2*half*k,2*half*k,px-half,py-half,2*half,2*half);
+  // the marks on top of the music (notes, accidentals, jumps, numbers), as they sit right now
+  for(const el of ovEl.children){
+    const r=el.getBoundingClientRect();if(r.right<px-half||r.left>px+half||r.bottom<py-half||r.top>py+half||!r.width)continue;
+    const cs=getComputedStyle(el);if(cs.display==='none')continue;
+    x.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;x.textAlign='center';x.textBaseline='middle';
+    const t=el.textContent,cx=r.left+r.width/2,cy=r.top+r.height/2;
+    const bg=cs.backgroundColor;
+    if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent'){x.fillStyle=bg;x.beginPath();const rad=el.matches('.note')?4:r.height/2;x.roundRect?x.roundRect(r.left,r.top,r.width,r.height,rad):x.rect(r.left,r.top,r.width,r.height);x.fill()}
+    x.fillStyle=cs.color;
+    if(el.matches('.note')){x.textAlign='left';t.split('\n').forEach((ln,i,a)=>x.fillText(ln,r.left+parseFloat(cs.paddingLeft),cy+(i-(a.length-1)/2)*parseFloat(cs.fontSize)*1.2))}
+    else x.fillText(t,cx,cy);
+  }
+  // crosshair on the exact spot
+  x.setTransform(dpr,0,0,dpr,0,0);x.strokeStyle='#e0332b';x.lineWidth=1.5;x.beginPath();
+  x.moveTo(LPX/2-12,LPX/2);x.lineTo(LPX/2-4,LPX/2);x.moveTo(LPX/2+4,LPX/2);x.lineTo(LPX/2+12,LPX/2);
+  x.moveTo(LPX/2,LPX/2-12);x.lineTo(LPX/2,LPX/2-4);x.moveTo(LPX/2,LPX/2+4);x.lineTo(LPX/2,LPX/2+12);x.stroke();
+  // above the finger; beside it near the top of the screen
+  let lx=fx-LPX/2,ly=fy-LPX-50;
+  if(at){lx=at.x;ly=at.y}
+  else if(ly<8){ly=Math.max(8,fy-LPX/2);lx=fx<innerWidth/2?fx+50:fx-50-LPX}
+  lx=clamp(lx,6,innerWidth-LPX-6);
+  loupe.style.left=lx+'px';loupe.style.top=ly+'px';loupe.style.display='block';
+}
+function loupeHide(){loupe.style.display='none'}
+function elCentre(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
+
+/* aiming: in a placing mode, rest a finger on the music for a moment and the magnifier shows; slide to the spot and let go to place */
+let aim=null;
+sc.addEventListener('pointerdown',e=>{
+  aim=null;
+  if(R.mode==='read'||R.mode==='nudge'||!e.isPrimary||!e.target.closest('#pg')||e.target.closest('[data-note],[data-jf],[data-jt]'))return;
+  const a={x:e.clientX,y:e.clientY,on:false,id:e.pointerId};aim=a;
+  a.tm=setTimeout(()=>{if(aim!==a)return;a.on=true;sw=null;loupeShow(a.x,a.y,a.x,a.y)},220);
+},true);
+addEventListener('pointermove',e=>{const a=aim;if(!a||e.pointerId!==a.id)return;
+  if(!a.on){if(Math.hypot(e.clientX-a.x,e.clientY-a.y)>10){clearTimeout(a.tm);aim=null}return}
+  a.x=e.clientX;a.y=e.clientY;loupeShow(a.x,a.y,a.x,a.y)},true);
+addEventListener('pointerup',e=>{const a=aim;if(!a||e.pointerId!==a.id)return;aim=null;clearTimeout(a.tm);
+  if(!a.on)return;loupeHide();suppressClick=Date.now()+450;
+  const r=pgEl.getBoundingClientRect(),inPg=a.x>=r.left&&a.x<=r.right&&a.y>=r.top&&a.y<=r.bottom;
+  placeAt({clientX:a.x,clientY:a.y,target:inPg?pgEl:sc})},true);
+addEventListener('pointercancel',()=>{if(aim){clearTimeout(aim.tm);aim=null;loupeHide()}},true);
+sc.addEventListener('touchstart',e=>{if(e.touches.length>1&&aim){clearTimeout(aim.tm);aim=null;loupeHide()}},{passive:true});
+sc.addEventListener('touchmove',e=>{if(aim&&aim.on)e.preventDefault()},{passive:false});
+
+/* copy marks from another part of the same song (also the same song added from a separate PDF).
+   Each mark is placed by measure number, so it lands in the same measure even where the lines break differently. */
+const normTitle=t=>(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+function copySources(){
+  const me=R.song,t=normTitle(me.title),out=[];
+  for(const s of allSongs())if(s.id===me.id||t&&normTitle(s.title)===t)for(const p of s.parts){
+    if(s.id===me.id&&p.id===R.part.id)continue;const m=st.marks[partKey(s,p)];if(!m)continue;
+    const nn=(m.notes||[]).filter(x=>x.kind!=='acc').length,na=(m.notes||[]).filter(x=>x.kind==='acc').length,nj=(m.jumps||[]).length;
+    if(nn+na+nj)out.push({s,p,m,nn,na,nj})}
+  return out}
+function copyMenu(){
+  const src=copySources();
+  if(!src.length){sheet(`<h3>Copy notes and jumps</h3><p class="meta">No other part of “${esc(R.song.title)}” has notes, accidentals or jumps yet. Parts of the same song from another PDF count too, when the song has the same title.</p><div class="row"><button class="btn pri" id="cok">OK</button></div>`);$('cok').onclick=closeSheet;return}
+  const cnt=o=>[o.nn&&`${o.nn} note${o.nn>1?'s':''}`,o.nj&&`${o.nj} jump${o.nj>1?'s':''}`,o.na&&`${o.na} accidental${o.na>1?'s':''}`].filter(Boolean).join(', ');
+  sheet(`<h3>Copy into ${esc(R.part.name)}</h3><p class="meta">Each one goes into the same measure number in this part.</p>
+  <label>From</label><div class="grid1">${src.map((o,i)=>`<button class="chip ${i?'':'on'}" data-src="${i}" style="text-align:left">${esc(o.p.name)}${o.s.id===R.song.id?'':` <span class="meta">(from another PDF)</span>`}<br><span class="meta">${cnt(o)}</span></button>`).join('')}</div>
+  <label>What to copy</label><div class="row"><button class="chip on" data-k="notes">Notes</button><button class="chip on" data-k="jumps">Jumps</button><button class="chip" data-k="acc">Accidentals</button></div>
+  <p class="meta">Accidentals are off to start with, because other parts usually play different notes.</p>
+  <div class="row" style="margin-top:12px"><button class="btn" id="cno">Cancel</button><span class="sp"></span><button class="btn pri" id="cgo">Copy</button></div>`);
+  const sh=$('sheet');let pick=0;
+  sh.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{pick=+b.dataset.src;sh.querySelectorAll('[data-src]').forEach(x=>x.classList.toggle('on',x===b))});
+  sh.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+  $('cno').onclick=closeSheet;
+  $('cgo').onclick=async()=>{const want={};sh.querySelectorAll('[data-k]').forEach(b=>want[b.dataset.k]=b.classList.contains('on'));
+    const btn=$('cgo');btn.disabled=true;btn.textContent='Copying…';
+    try{const r=await copyMarks(src[pick],want);closeSheet();
+      toast(r.n?`Copied ${r.n}${r.skip?`. ${r.skip} skipped: no matching measure here`:''}`:r.skip?`Nothing copied: ${r.skip} had no matching measure here`:'Nothing to copy',5000)}
+    catch(e){closeSheet();toast('Couldn’t copy: '+(e&&e.message||'the other part didn’t load'),5000)}};
+}
+async function partPages(part){return part.solo?soloPages(part):srcPages(part)}
+async function barsFor(pages,mk){for(const q of pages){if(!q.ana)await analyze(q);if(!q.bars)await analyzeBars(q)}return barListFor(pages,mk)}
+// where a point sits: which measure, how far along it, and how far above or below that line's staff
+function toMeasure(L,pos){
+  const on=L.filter(b=>b.page===pos.page);if(!on.length)return null;
+  const lines=[...new Set(on.map(b=>b.y))],dist=y=>{const b=on.find(q=>q.y===y),h=4*b.sp;return pos.y<y?y-pos.y:pos.y>y+h?pos.y-y-h:0};
+  const ly=lines.reduce((a,y)=>dist(y)<dist(a)?y:a,lines[0]),row=on.filter(b=>b.y===ly).sort((a,b)=>a.x-b.x);
+  const b=row.filter(q=>q.x<=pos.x).pop()||row[0],w=Math.max(.01,b.x1-b.x);
+  // inside a long rest, keep which bar of it
+  return {n:b.n,len:b.len,fx:(pos.x-b.x)/w,dy:(pos.y-b.y)/(4*b.sp)}}
+function fromMeasure(L,at){
+  const b=L.find(q=>q.n===at.n)||L.find(q=>at.n>q.n&&at.n<q.n+q.len);if(!b)return null;
+  const w=Math.max(.01,b.x1-b.x);
+  return {page:b.page,x:clamp(b.x+at.fx*w,0,.99),y:clamp(b.y+at.dy*4*b.sp,0,.99)}}
+async function copyMarks(o,want){
+  const part=R.part;
+  const [srcL,dstL]=await Promise.all([partPages(o.p).then(pg=>barsFor(pg,o.m)),barsFor(R.pages,marks())]);
+  if(R.part!==part)throw new Error('the part changed');
+  if(!srcL||!srcL.length||!dstL||!dstL.length)throw new Error('no measures found');
+  const m=marks(true);let n=0,skip=0;const map=pos=>{const a=toMeasure(srcL,pos);return a&&fromMeasure(dstL,a)};
+  for(const x of o.m.notes||[]){const acc=x.kind==='acc';if(acc?!want.acc:!want.notes)continue;
+    const q=map(x);if(!q){skip++;continue}m.notes.push({...x,id:uid(),page:q.page,x:q.x,y:q.y});n++}
+  if(want.jumps)for(const j of o.m.jumps||[]){const f=map(j.from),t=j.to?map(j.to):null;
+    if(!f||j.to&&!t){skip++;continue}m.jumps.push({...j,id:uid(),from:f,to:t});n++}
+  if(n){mark('marks',pk());drawOverlays()}
+  return {n,skip}}
+
+/* ---------- transposition helper: the printed notes, moved to a new key and drawn in red over the page ---------- */
+const NAT=[0,2,4,5,7,9,11],LET='CDEFGAB',SH_ORD=[3,0,4,1,5,2,6],FL_ORD=[6,2,5,1,4,0,3];
+const KEYS=['C♭','G♭','D♭','A♭','E♭','B♭','F','C','G','D','A','E','B','F♯','C♯'];
+const keyAlt=(step,f)=>f>0&&SH_ORD.slice(0,f).includes(step)?1:f<0&&FL_ORD.slice(0,-f).includes(step)?-1:0;
+const ksText=f=>f>0?`${f}♯`:f<0?`${-f}♭`:'no ♯ or ♭';
+const INTS=[[1,'Half step'],[2,'Whole step'],[3,'Minor 3rd'],[4,'Major 3rd'],[5,'4th'],[6,'Tritone'],[7,'5th'],[8,'Minor 6th'],[9,'Major 6th'],[10,'Minor 7th'],[11,'Major 7th'],[12,'Octave']];
+function trOf(){st.prefs.tr=st.prefs.tr||{};return st.prefs.tr[pk()]||null}
+function trSet(o){st.prefs.tr=st.prefs.tr||{};st.prefs.tr[pk()]=o;mark('prefs')}
+function trDefault(){return {on:false,n:2,up:true,key:'auto',clef:'treble',notes:true,names:false,newKey:true,fade:false,beside:false,spell:'auto',oct:0}}
+// the key printed on the page: what most lines of this part show
+function trFoundKey(){const c={};for(const q of R.pages)for(const b of q.bars||[])if(b&&b.starts&&b.starts.length&&b.ks!=null)c[b.ks]=(c[b.ks]||0)+1;
+  const e=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return e?+e[0]:null}
+// the move: semitones, letter steps and the new key, spelled the simplest way (or with sharps or flats, by the setting)
+function trPlan(t,f){
+  const m=t.n,base=(((m*7)%12)+12)%12,b0=base>5?base-12:base,sg=t.up?1:-1;
+  let best=null;for(const d of [b0,b0-12,b0+12]){const nf=f+sg*d;if(Math.abs(nf)>7)continue;
+    const sc=t.spell==='sharps'?-nf:t.spell==='flats'?nf:Math.abs(nf);if(!best||sc<best.sc)best={d,nf,sc}}
+  if(!best)best={d:b0,nf:f+sg*b0};
+  const steps0=(((4*best.d)%7)+7)%7+7*Math.floor(m/12);
+  return {semi:sg*m,steps:sg*steps0,from:f,to:best.nf}}
+function trSvg(p){
+  const t=trOf();if(!t||!t.on||!p.bars)return '';
+  const fk=trFoundKey()??0,top0=t.clef==='bass'?26:38,R0=p.ratio*1000,red='#e0332b';
+  let g='';
+  for(const b of p.bars){if(!b||!b.heads||!b.starts||!b.starts.length)continue;
+    // each line by its own key signature, so key changes are followed
+    const f0=t.key==='auto'?(b.ks??fk):+t.key,keyAt=x=>{let f=f0;if(t.key==='auto')for(const c of b.kc||[])if(x>c.x)f=c.ks;return f};
+    let f=f0,P=trPlan(t,f);
+    const spv=b.sp*R0,Y=k=>(b.top+k*b.sp/2)*R0;
+    if(t.newKey){g+=`<text x="${(b.starts[0]*1000+spv*3.5).toFixed(1)}" y="${(Y(-2.4)).toFixed(1)}" font-size="${(spv*1.05).toFixed(1)}" fill="${red}" font-weight="700" font-family="Helvetica,Arial,sans-serif">→ ${KEYS[P.to+7]} (${ksText(P.to)})</text>`}
+    // sharps, flats and naturals in a measure hold for the rest of it; the red notes show one wherever the new key needs it
+    const mOf=x=>{let m=0;b.starts.forEach((s0,i)=>{if(x>=s0)m=i});return m},was={},shown={};
+    for(const c of t.key==='auto'?b.kc||[]:[]){const P2=trPlan(t,c.ks);if(t.newKey)g+=`<text x="${(c.x*1000+spv*.6).toFixed(1)}" y="${(Y(-2.4)).toFixed(1)}" font-size="${(spv*1.05).toFixed(1)}" fill="${red}" font-weight="700" font-family="Helvetica,Arial,sans-serif">→ ${KEYS[P2.to+7]} (${ksText(P2.to)})</text>`}
+    for(const h of b.heads){const fh=keyAt(h.x);if(fh!==f){f=fh;P=trPlan(t,f)}
+      const d=top0-h.k,m=mOf(h.x),st0=((d%7)+7)%7;was[m]=was[m]||{};shown[m]=shown[m]||{};
+      if(h.a)was[m][d]={s:1,f:-1,n:0}[h.a];const al=was[m][d]??keyAlt(st0,f);
+      const midi=12*Math.floor(d/7)+NAT[st0]+al,d2=d+P.steps+7*(t.oct||0),st2=((d2%7)+7)%7,a2=midi+P.semi+12*(t.oct||0)-(12*Math.floor(d2/7)+NAT[st2]);
+      const need=a2!==(shown[m][d2]??keyAlt(st2,P.to));shown[m][d2]=a2;
+      const sym=a2===2?'𝄪':a2===1?'♯':a2===0?'♮':a2===-1?'♭':'♭♭';
+      const k2=top0-d2,x=h.x*1000+(t.beside?spv*1.15:0),y=Y(k2);
+      if(t.notes&&need)g+=`<text x="${(x-spv*.95).toFixed(1)}" y="${(y+spv*.5).toFixed(1)}" font-size="${(spv*1.7).toFixed(1)}" fill="${red}" text-anchor="end" font-family="'Apple Symbols','Segoe UI Symbol','DejaVu Sans',serif">${sym}</text>`;
+      if(t.notes){
+        for(let j=10;j<=k2;j+=2)g+=`<line x1="${(x-spv*.85).toFixed(1)}" x2="${(x+spv*.85).toFixed(1)}" y1="${Y(j).toFixed(1)}" y2="${Y(j).toFixed(1)}" stroke="${red}" stroke-width="${(spv*.12).toFixed(2)}"/>`;
+        for(let j=-2;j>=k2;j-=2)g+=`<line x1="${(x-spv*.85).toFixed(1)}" x2="${(x+spv*.85).toFixed(1)}" y1="${Y(j).toFixed(1)}" y2="${Y(j).toFixed(1)}" stroke="${red}" stroke-width="${(spv*.12).toFixed(2)}"/>`;
+        g+=h.o?`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(spv*.55).toFixed(1)}" ry="${(spv*.38).toFixed(1)}" transform="rotate(-20 ${x.toFixed(1)} ${y.toFixed(1)})" fill="none" stroke="${red}" stroke-width="${(spv*.18).toFixed(2)}" opacity=".9"/>`
+          :`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(spv*.6).toFixed(1)}" ry="${(spv*.42).toFixed(1)}" transform="rotate(-20 ${x.toFixed(1)} ${y.toFixed(1)})" fill="${red}" opacity=".82"/>`}
+      if(t.names)g+=`<text x="${(h.x*1000).toFixed(1)}" y="${Y(11.2).toFixed(1)}" font-size="${(spv*1.1).toFixed(1)}" fill="${red}" font-weight="700" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${LET[st2]}${a2>0?'♯'.repeat(a2):a2<0?'♭'.repeat(-a2):''}</text>`}}
+  return g?`<svg class="trsvg" viewBox="0 0 1000 ${R0.toFixed(1)}" preserveAspectRatio="none">${g}</svg>`:''}
+function trApply(){const t=trOf();pgc.style.opacity=t&&t.on&&t.fade?'.4':''}
+function transposeMenu(){
+  const t=Object.assign(trDefault(),trOf()||{}),found=trFoundKey();
+  const ch=(k,v,l)=>`<button class="chip ${String(t[k])===String(v)?'on':''}" data-tk="${k}" data-tv="${v}">${l}</button>`;
+  const tg=(k,l)=>`<button class="chip ${t[k]?'on':''}" data-tt="${k}">${l}</button>`;
+  const P=trPlan(t,t.key==='auto'?(found??0):+t.key);
+  sheet(`<h3>Transpose</h3><p class="meta">Reads the notes on the page and draws them in red in the new key. Notes with a sharp, flat or natural printed beside them are moved as if it weren't there, so check those.</p>
+  <div class="row">${ch('on',false,'Off')}${ch('on',true,'On')}</div>
+  <label>Move the notes</label><div class="row">${ch('up',true,'Up')}${ch('up',false,'Down')}</div>
+  <div class="row" style="margin-top:6px">${INTS.map(([n,l])=>ch('n',n,l)).join('')}</div>
+  <p class="meta" style="margin:6px 0 0">B♭ trumpet part for a C instrument: down a whole step. Concert pitch music for B♭ trumpet: up a whole step.</p>
+  <label>Key printed on the page</label><div class="row">${ch('key','auto','Found: '+(found==null?'none yet':ksText(found)))}</div>
+  <div class="row" style="margin-top:6px">${[-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7].map(f=>ch('key',f,f?ksText(f):'None')).join('')}</div>
+  <p class="meta" style="margin:6px 0 0">New key: <b>${KEYS[P.to+7]} (${ksText(P.to)})</b></p>
+  <label>Show</label><div class="row">${tg('notes','Red notes')}${tg('names','Letter names under the line')}${tg('newKey','New key at each line')}${tg('fade','Fade the printed music')}</div>
+  <label>Red notes</label><div class="row">${ch('beside',false,'On top of the printed note')}${ch('beside',true,'Just to the right')}</div>
+  <div class="row" style="margin-top:6px">${ch('oct',-1,'An octave lower')}${ch('oct',0,'As moved')}${ch('oct',1,'An octave higher')}</div>
+  <label>Spell the new key with</label><div class="row">${ch('spell','auto','Fewest ♯ or ♭')}${ch('spell','sharps','Sharps')}${ch('spell','flats','Flats')}</div>
+  <label>Clef</label><div class="row">${ch('clef','treble','Treble')}${ch('clef','bass','Bass')}</div>`);
+  const sh=$('sheet'),save=()=>{trSet(t);trApply();drawOverlays();transposeMenu()};
+  sh.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{let v=b.dataset.tv;v=v==='true'?true:v==='false'?false:/^-?\d+$/.test(v)?+v:v;t[b.dataset.tk]=v;save()});
+  sh.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{t[b.dataset.tt]=!t[b.dataset.tt];save()});
+}
+
+/* nudge: arrows move a mark one small step at a time, with the magnifier showing where it is */
+let lockTold=0;
+function nudge(pt,sel){
+  closeSheet();const o={x:pt.x,y:pt.y};R.nudge={pt,sel,o};
+  setMode('nudge','Use the arrows to move it',{label:'Done',fn:()=>{R.nudge=null;$('npad').classList.add('hidden');loupeHide();setMode('read');mark('marks',pk());drawOverlays()}});
+  $('npad').classList.remove('hidden');setTimeout(nudgeView,60);
+}
+function nudgeView(){const N=R.nudge;if(!N)return;const el=ovEl.querySelector(N.sel);if(!el){loupeHide();return}
+  const [cx,cy]=elCentre(el),r=el.getBoundingClientRect(),px=el.matches('.note')?r.left:cx;
+  // keep the magnifier away from the mark: at the top if the mark is low, else just above the arrows
+  const top=cy>innerHeight*.45?70:innerHeight-$('npad').offsetHeight-90-LPX;
+  loupeShow(px,cy,0,0,{x:innerWidth/2-LPX/2,y:top})}
+function nudgeStep(dx,dy){const N=R.nudge;if(!N)return;const r=ovEl.getBoundingClientRect(),el=ovEl.querySelector(N.sel);
+  N.pt.x=clamp(N.pt.x+dx/r.width,0,1);N.pt.y=clamp(N.pt.y+dy/r.height,0,1);
+  if(el){el.style.left=N.pt.x*100+'%';el.style.top=N.pt.y*100+'%'}nudgeView()}
+$('npad').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-nd]');if(!b)return;e.preventDefault();e.stopPropagation();
+  const [dx,dy]=b.dataset.nd.split(',').map(Number);let n=0;nudgeStep(dx,dy);
+  const stop=()=>{clearTimeout(t);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true)};
+  // hold an arrow to keep moving, faster after a moment
+  let t=setTimeout(function rep(){n++;nudgeStep(dx*(n>15?3:1),dy*(n>15?3:1));t=setTimeout(rep,70)},400);
+  addEventListener('pointerup',stop,true);addEventListener('pointercancel',stop,true)});
+$('npad').addEventListener('click',e=>e.stopPropagation());
+$('undo').onclick=e=>{e.stopPropagation();undo()};
+
+/* hide the menu by itself after a while untouched (setting) */
+let lastAct=Date.now();
+['pointerdown','keydown','wheel'].forEach(t=>addEventListener(t,()=>{lastAct=Date.now()},true));
+setInterval(()=>{const s=+st.prefs.autoHide||0;if(!s||reader.classList.contains('hidden')||reader.classList.contains('chromeoff'))return;
+  if(R.mode!=='read'||!$('sheet').classList.contains('hidden'))return;
+  if(Date.now()-lastAct>s*1000)reader.classList.add('chromeoff')},500);
+
 /* taps */
 let downAt=null;
 sc.addEventListener('pointerdown',e=>{downAt={x:e.clientX,y:e.clientY}},true);
 sc.addEventListener('click',e=>{
-  if(Date.now()<suppressClick)return;
+  if(Date.now()<suppressClick||R.mode==='nudge')return;
   const jmv=R.mode==='jumpMove',jf=!jmv&&e.target.closest('[data-jf]'),jt=!jmv&&e.target.closest('[data-jt]'),nt=e.target.closest('[data-note]');
   const moved=downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)>10;
   if(moved&&(jf||jt||R.mode!=='read'))return;
@@ -1161,6 +1643,10 @@ sc.addEventListener('click',e=>{
     if(!j.to)return;R.back={cur:R.cur,top:sc.scrollTop,left:sc.scrollLeft};gotoPos(j.to);$('back').classList.remove('hidden');$('back').textContent='↩ Back to '+j.label;return}
   if(jt){const j=m.jumps.find(x=>x.id===jt.dataset.jt);if(R.mode!=='read'&&j)return delJump(j);if(R.back)return goBack();return}
   if(nt)return;
+  placeAt(e);
+});
+function placeAt(e){
+  if(R.mode==='nudge')return;
   const pos=posIn(e);
   if(R.mode==='acc'){if(!pos)return;const m=marks(true);const sz=.035;m.notes.push({id:uid(),kind:'acc',page:pos.page,x:pos.x,y:pos.y,text:R.accSym||'♯',color:ACOLS[0],size:sz});mark('marks',pk());setMode('read');drawOverlays();return}
   if(R.mode==='barAdd'){if(!pos)return;const f=barFix();f.add.push({page:pos.page,x:pos.x,y:pos.y});mark('marks',pk());setMode('read');drawOverlays();toast('Bar line added');return}
@@ -1173,12 +1659,13 @@ sc.addEventListener('click',e=>{
     else finishJump(pos);
     return}
   const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
-  if(st.prefs.nav!=='swipe'){if(x<TZ){lastTap=null;edgeTap=Date.now();return turn(-1)}if(x>1-TZ){lastTap=null;edgeTap=Date.now();return turn(1)}}
+  if(st.prefs.nav!=='swipe'){if(x<tzw()){lastTap=null;edgeTap=Date.now();return turn(-1)}if(x>1-tzw()){lastTap=null;edgeTap=Date.now();return turn(1)}}
   if(Date.now()-edgeTap<400){lastTap=null;return}
   if(st.prefs.menuTap==='single'){reader.classList.toggle('chromeoff');return}
   dblTap(e);
-});
-const TZ=.18;let lastTap=null,edgeTap=0;
+}
+function tzw(){return (st.prefs.tz||18)/100}
+let lastTap=null,edgeTap=0;
 function dblTap(e){
   const now=Date.now(),l=lastTap;
   if(l&&now-l.t<330&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<45){lastTap=null;reader.classList.toggle('chromeoff')}
@@ -1190,23 +1677,25 @@ function finishJump(to){const m=marks(true);m.jumps.push({id:uid(),label:R.jumpD
 sc.addEventListener('pointerdown',e=>{
   if(R.mode!=='read')return;
   const el=e.target.closest('[data-jf],[data-jt],[data-mn]');if(!el)return;
-  const mn=el.dataset.mn!=null,sx=e.clientX,sy=e.clientY;let held=false,drag=false,j=null,pt=null,ox=0,oy=0;
+  lockTold=0;const mn=el.dataset.mn!=null,sx=e.clientX,sy=e.clientY;let held=false,drag=false,j=null,pt=null,ox=0,oy=0;
   if(!mn){const id=el.dataset.jf||el.dataset.jt;j=marks().jumps.find(x=>x.id===id);if(!j)return;pt=el.dataset.jf?j.from:j.to;ox=pt.x;oy=pt.y}
   const pr=ovEl.getBoundingClientRect();
   const tm=setTimeout(()=>{held=true;sw=null;el.classList.add('lift');if(navigator.vibrate)navigator.vibrate(10)},450);
-  const stop=ev=>{clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true);el.classList.remove('lift');
+  const stop=ev=>{clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true);el.classList.remove('lift');loupeHide();
     if(!held)return;suppressClick=Date.now()+500;
     if(drag){mark('marks',pk());drawOverlays()}
-    else if(ev.type==='pointerup'){if(mn){const b=(R.barItems||[])[+el.dataset.mn];if(b)barMenu(b)}else jumpMenu(j)}};
+    else if(ev.type==='pointerup'){if(mn){const b=(R.barItems||[])[+el.dataset.mn];if(b)barMenu(b)}else if(!lockTold)jumpMenu(j,el.dataset.jf?'from':'to')}};
   const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;
     if(!held){if(Math.hypot(dx,dy)>10){clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true)}return}
     ev.preventDefault();if(mn)return;
-    if(!drag&&Math.hypot(dx,dy)>6)drag=true;
-    if(drag){pt.x=clamp(ox+dx/pr.width,0,1);pt.y=clamp(oy+dy/pr.height,0,1);el.style.left=pt.x*100+'%';el.style.top=pt.y*100+'%'}};
+    if(!drag&&Math.hypot(dx,dy)>6){if(st.prefs.lock){if(!lockTold){lockTold=1;toast('Marks are locked. Unlock them in Settings.')}return}drag=true}
+    if(drag){pt.x=clamp(ox+dx/pr.width,0,1);pt.y=clamp(oy+dy/pr.height,0,1);el.style.left=pt.x*100+'%';el.style.top=pt.y*100+'%';const [cx,cy]=elCentre(el);loupeShow(cx,cy,ev.clientX,ev.clientY)}};
   addEventListener('pointermove',mv,{capture:true,passive:false});addEventListener('pointerup',stop,true);addEventListener('pointercancel',stop,true);
 });
-function jumpMenu(j){
-  sheet(`<h3>${esc(j.label)} jump</h3><div class="grid2"><button class="btn" id="jmF">Move the mark</button><button class="btn" id="jmT">Move where it sends you</button><button class="btn" id="jmR">Rename</button><button class="btn" id="jmD" style="color:var(--acc)">Delete</button></div>`);
+function jumpMenu(j,end){
+  end=end||'from';
+  sheet(`<h3>${esc(j.label)} jump</h3><div class="grid2"><button class="btn" id="jmF">Move the mark</button><button class="btn" id="jmT">Move where it sends you</button><button class="btn" id="jmN">Nudge ${end==='from'?'the mark':'where it sends you'}</button><button class="btn" id="jmR">Rename</button><button class="btn" id="jmD" style="color:var(--acc)">Delete</button></div>`);
+  $('jmN').onclick=()=>nudge(j[end],end==='from'?`[data-jf="${j.id}"]`:`[data-jt="${j.id}"]`);
   const mv=end=>{closeSheet();R.jumpEdit={j,end};setMode('jumpMove',end==='from'?`Tap the new spot for the ${j.label} mark`:`Tap where ${j.label} should send you`)};
   $('jmF').onclick=()=>mv('from');$('jmT').onclick=()=>mv('to');
   $('jmR').onclick=()=>{sheet(`<h3>Rename this jump</h3><input type="text" id="jl" value="${esc(j.label)}"><div class="row" style="margin-top:10px"><button class="btn pri" id="jok">Done</button></div>`);$('jok').onclick=()=>{const l=$('jl').value.trim();if(l){j.label=l;mark('marks',pk());drawOverlays()}closeSheet()}};
@@ -1218,12 +1707,14 @@ $('back').onclick=goBack;
 
 /* note drag */
 sc.addEventListener('pointerdown',e=>{
-  const el=e.target.closest('[data-note]');if(!el)return;
+  const el=e.target.closest('[data-note]');if(!el||R.mode==='nudge')return;
   const m=marks(true);const n=m.notes.find(x=>x.id===el.dataset.note);if(!n)return;
   e.stopPropagation();const sx=e.clientX,sy=e.clientY;let drag=false;el.setPointerCapture(e.pointerId);
   const pr=ovEl.getBoundingClientRect();const ox=n.x,oy=n.y;
-  const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;if(!drag&&Math.hypot(dx,dy)>12)drag=true;if(drag){n.x=clamp(ox+dx/pr.width,0,.97);n.y=clamp(oy+dy/pr.height,0,.98);el.style.left=n.x*100+'%';el.style.top=n.y*100+'%'}};
-  const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);suppressClick=Date.now()+350;if(drag){mark('marks',pk())}else editNote(n,false)};
+  lockTold=0;const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;if(!drag&&Math.hypot(dx,dy)>12){if(st.prefs.lock){if(!lockTold){lockTold=1;toast('Marks are locked. Unlock them in Settings.')}return}drag=true}if(drag){n.x=clamp(ox+dx/pr.width,0,.97);n.y=clamp(oy+dy/pr.height,0,.98);el.style.left=n.x*100+'%';el.style.top=n.y*100+'%';
+    // accidentals: magnify around the sign; notes: around the note's left edge, where it points
+    const r=el.getBoundingClientRect();if(n.kind==='acc'){const [cx,cy]=elCentre(el);loupeShow(cx,cy,ev.clientX,ev.clientY)}else loupeShow(r.left,r.top+r.height/2,ev.clientX,ev.clientY)}};
+  const up=()=>{loupeHide();el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);suppressClick=Date.now()+350;if(drag){mark('marks',pk())}else if(!lockTold)editNote(n,false)};
   el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 });
 
@@ -1248,7 +1739,7 @@ document.addEventListener('keydown',e=>{
   const k=e.key;
   if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(k)){e.preventDefault();turn(1)}
   else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();turn(-1)}
-  else if(k==='Escape'){if(R.mode!=='read'){R.jumpDraft=null;R.jumpEdit=null;setMode('read')}else closeReader()}
+  else if(k==='Escape'){if(R.mode!=='read')$('hintX').click();else closeReader()}
 });
 let rsT,lastO=orient();
 addEventListener('resize',()=>{if(reader.classList.contains('hidden'))return;clearTimeout(rsT);rsT=setTimeout(()=>{if(orient()!==lastO){lastO=orient();R.zoom=getZoom()}relayout()},120)});
