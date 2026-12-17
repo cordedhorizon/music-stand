@@ -434,6 +434,56 @@ function addSongsSheet(){
   $('asGo').onclick=()=>{$('sheet').querySelectorAll('input:checked:not(:disabled)').forEach(i=>s.entries.push({s:i.value,off:false,offParts:[]}));saveSet(s);closeSheet();renderEdit()};
 }
 
+/* ---------- reading a PDF without bookmarks: which pages are scores, solo parts or neither, and where each piece starts ---------- */
+const cleanName=t=>t.replace(/[^A-Za-z0-9 .&'’,!?-]/g,'').replace(/\s+/g,' ').trim();
+async function pageText(p){try{const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+  return tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);return {x:x/v1.width,y:y/v1.height,s:it.str.trim(),size:Math.hypot(it.transform[2],it.transform[3])}})}catch(e){return []}}
+async function classifyPages(pdf,src,onPage){
+  const out=[];
+  for(let n=1;n<=pdf.numPages;n++){if(onPage)onPage(n);
+    const pg=await pdf.getPage(n),vp=pg.getViewport({scale:1}),p={src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height};
+    const a=await analyze(p).catch(()=>({staves:[],crop:FULL}));
+    const sizes={};for(const sv of a.staves)sizes[sv.sys]=(sizes[sv.sys]||0)+1;
+    const kind=!a.staves.length?'other':Object.values(sizes).some(c=>c>=3)?'score':'part';
+    // words only: music-font symbols come through as text too, and are big
+    const tx=(await pageText(p)).filter(t=>/[A-Za-z]{2}/.test(t.s)),first=a.staves[0];let title='',label='';
+    if(tx.length&&first){
+      // the title: the largest words above the first line of music, much bigger than the page's ordinary text
+      const above=tx.filter(t=>t.y<first.top&&t.y<.25&&t.x>.15),med=[...tx.map(t=>t.size)].sort((a,b)=>a-b)[tx.length>>1]||1,big=Math.max(0,...above.map(t=>t.size));
+      if(big>med*1.5)title=cleanName(above.filter(t=>t.size>big*.9).sort((a,b)=>a.y-b.y||a.x-b.x).map(t=>t.s).join(' '));
+      // the instrument: printed left of a solo staff on a score, or in the top left corner of a part
+      if(kind==='score'){const sv=a.staves.find(x=>sizes[x.sys]>=3);label=cleanName(tx.filter(t=>t.x<sv.left&&t.y>sv.top-.01&&t.y<sv.bot+.02).map(t=>t.s).join(' '))}
+      else label=cleanName(tx.filter(t=>t.x<.15&&t.y<first.top&&t.y<.12&&t.size<big*.95&&!/^score$/i.test(t.s)).map(t=>t.s).join(' '));
+      label=label.replace(/\s+in [A-G]( ?b)?$/,'');
+    }
+    out.push({n,kind,title,label})}
+  return out}
+// pieces from the page list. starts: page numbers where a piece begins (found from titles, or typed by the player)
+function piecesFrom(info,fallback,starts){
+  const songs=[],byT={};let seg=null;
+  const norm=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,'');
+  info.forEach(pg=>{
+    if(pg.kind==='other'){seg=null;return}
+    const begins=starts?starts.includes(pg.n):!!pg.title;
+    if(!seg||begins||pg.kind!==seg.kind){
+      let title=begins||!seg?(pg.title||(starts?`${fallback} ${songs.length+1}`:fallback)):seg.song.title;
+      if(starts&&!begins&&seg)title=seg.song.title;
+      let song=byT[norm(title)];if(!song){song={title,parts:[]};byT[norm(title)]=song;songs.push(song)}
+      seg={song,kind:pg.kind,part:{id:'',name:pg.kind==='score'?'Score':(pg.label||'Part'),from:pg.n,to:pg.n,label:pg.label}};song.parts.push(seg.part)}
+    else seg.part.to=pg.n});
+  for(const sg of songs){
+    sg.parts.forEach((p,i)=>{p.id=safeId(p.name.toLowerCase())+'-'+i});
+    // a solo line over a piano part gets its own part, cut from the score
+    for(const p of sg.parts.slice())if(p.name==='Score')sg.parts.splice(sg.parts.indexOf(p)+1,0,{id:p.id+'-solo',name:(p.label||'Solo')+' (solo)',from:p.from,to:p.to,solo:true,of:p.id});
+    sg.parts.forEach(p=>delete p.label)}
+  return songs.length?songs:[{title:fallback,parts:[{id:'p',name:'Part',from:1,to:info.length}]}]}
+// with bookmarks: still add a solo part next to any part whose pages are a solo-with-piano score
+function addSolos(list,info){
+  for(const sg of list){for(const p of sg.parts.slice()){const pp=info.filter(x=>x.n>=p.from&&x.n<=p.to);
+    if(!p.solo&&pp.length&&pp.filter(x=>x.kind==='score').length>pp.length/2&&!sg.parts.some(q=>q.of===p.id)){
+      const lb=(pp.find(x=>x.kind==='score'&&x.label)||{}).label;sg.parts.splice(sg.parts.indexOf(p)+1,0,{id:p.id+'-solo',name:(lb||'Solo')+' (solo)',from:p.from,to:p.to,solo:true,of:p.id})}}}
+  return list}
+
 /* ---------- add PDF from phone ---------- */
 async function sha(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return uid()}}
 $('file').onchange=async()=>{
@@ -445,16 +495,26 @@ $('file').onchange=async()=>{
     for(const f of files){
       const ab=await f.arrayBuffer();const h=await sha(ab);
       const pdf=await m.getDocument({data:new Uint8Array(ab.slice(0)),isEvalSupported:false}).promise;
-      const sp=await splitByOutline(pdf,f.name.replace(/\.pdf$/i,''));
-      found.push({f,ab,h,pdf,sp,g:f.name.replace(/\.pdf$/i,'')});
+      const g=f.name.replace(/\.pdf$/i,''),sp=await splitByOutline(pdf,g);
+      // look through the pages (up to 80) for scores with a solo line, and, without bookmarks, for where each piece starts
+      let info=null;
+      if(pdf.numPages<=80){info=await classifyPages(pdf,'file:'+h,n=>{const e=$('sheet').querySelector('h3');if(e)e.textContent=`Reading ${f.name}: page ${n} of ${pdf.numPages}\u2026`});
+        if(sp.fromOutline)addSolos(sp.list,info);else{sp.list=piecesFrom(info,g);sp.auto=sp.list.length>1||sp.list[0].parts.length>1}}
+      found.push({f,ab,h,pdf,sp,info,g});
     }
   }catch(e){sheet(`<h3>That PDF couldn\u2019t be opened</h3><p class="meta">${esc(e.message||e)}</p><button class="btn" id="ok">OK</button>`);$('ok').onclick=closeSheet;return}
-  sheet(`<h3>Add music</h3>`+found.map((x,i)=>`<div class="card"><p class="meta" style="margin-top:0">${esc(x.f.name)}: ${x.pdf.numPages} pages. ${x.sp.fromOutline?`Split by its bookmarks into ${x.sp.list.length} song${x.sp.list.length===1?'':'s'}.`:'No bookmarks, so it stays as one piece.'}</p>
+  const pr=p=>p.from===p.to?`p. ${p.from}`:`pp. ${p.from}–${p.to}`;
+  const listHTML=x=>x.sp.list.map(s=>`<li style="display:block"><b>${esc(s.title)}</b><br><span class="meta">${s.parts.map(p=>esc(p.name)+(p.solo?'':` (${pr(p)})`)).join(' · ')}</span></li>`).join('');
+  const startsOf=x=>x.sp.list.map(s=>Math.min(...s.parts.map(p=>p.from))).sort((a,b)=>a-b).join(', ');
+  sheet(`<h3>Add music</h3>`+found.map((x,i)=>`<div class="card"><p class="meta" style="margin-top:0">${esc(x.f.name)}: ${x.pdf.numPages} pages. ${x.sp.fromOutline?`Split by its bookmarks into ${x.sp.list.length} song${x.sp.list.length===1?'':'s'}.`:x.sp.auto?`No bookmarks, so the pieces were found from their titles.`:'No bookmarks, so it stays as one piece.'}</p>
   <label for="gName${i}">Group name</label><input type="text" id="gName${i}" value="${esc(x.g)}">
-  <ul class="list">${x.sp.list.map(s=>`<li><span class="sp">${esc(s.title)}</span><span class="badge">${s.parts.map(p=>esc(p.name)).join(', ')}</span></li>`).join('')}</ul>
+  <ul class="list" id="songs${i}">${listHTML(x)}</ul>
+  ${!x.sp.fromOutline&&x.info?`<label for="starts${i}">Pieces start on pages</label><input type="text" id="starts${i}" inputmode="numeric" value="${startsOf(x)}"><p class="meta" style="margin:4px 0 0">Change these to split it differently. Pages with no music (like a cover or receipt) are left out.</p>`:''}
   <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" id="mkSet${i}" checked style="width:22px;height:22px"> Also make a set list in this order</label></div>`).join('')+
   `<p class="meta" id="upMsg">The PDFs are kept on this phone.</p><div class="row"><button class="btn" id="no">Cancel</button><button class="btn pri" id="yes">Add music</button></div>`);
   $('no').onclick=closeSheet;
+  found.forEach((x,i)=>{const inp=$('starts'+i);if(!inp)return;inp.oninput=()=>{const st0=[...new Set(inp.value.split(/[^0-9]+/).map(Number).filter(n=>n>=1&&n<=x.pdf.numPages))].sort((a,b)=>a-b);
+    if(!st0.length)return;x.sp.list=piecesFrom(x.info,x.g,st0);$('songs'+i).innerHTML=listHTML(x)}});
   $('yes').onclick=async()=>{
     $('yes').disabled=true;$('upMsg').textContent='Adding\u2026';
     try{
@@ -562,13 +622,76 @@ async function loadPart(atEnd){
   let pdf;
   try{pdf=await openDoc(R.part.src)}catch(e){if(gen===R.gen)$('loading').textContent=(e&&e.message&&/phone/.test(e.message))?e.message:'Couldn’t load this music on this phone. Try adding its PDF again.';return}
   if(gen!==R.gen)return;
-  const pages=[];
-  for(let n=R.part.from;n<=Math.min(R.part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:R.part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
+  let pages=[];
+  if(R.part.solo){pages=await soloPages(R.part).catch(()=>[]);if(gen!==R.gen)return;if(!pages.length){$('loading').textContent='Couldn’t find the solo line in these pages.';return}}
+  else for(let n=R.part.from;n<=Math.min(R.part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:R.part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
   if(gen!==R.gen)return;
   R.pages=pages;R.zoom=getZoom();
   await showPage(atEnd?pages.length-1:0,atEnd?'bottom':'top');
   if(gen===R.gen)$('loading').classList.add('hidden');
 }
+
+/* ---------- a solo part cut from a score: the top staff of each solo-and-piano system, stacked into pages ---------- */
+async function srcPages(part){
+  const pdf=await openDoc(part.src),pages=[];
+  for(let n=part.from;n<=Math.min(part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
+  return pages}
+// where the solo staff of each system is on one score page, as page fractions; systems of fewer than three staves have no solo
+function soloStrips(a,first){
+  const S=a.staves,out=[];let firstOnPage=true;
+  for(const id of [...new Set(S.map(x=>x.sys))]){const idx=S.map((x,i)=>x.sys===id?i:-1).filter(i=>i>=0);if(idx.length<3)continue;
+    const k=idx[0],sv=S[k],sh=sv.bot-sv.top;
+    // above: tempo and section titles, back to the cut under the system before it; the piece's title on its first page
+    const pad=sh*.15,y0=first&&firstOnPage?Math.max(0,a.crop.y0):Math.max(k>0?S[k-1].cut:0,(sv.up??sv.top-sh*2.2)-pad);
+    out.push({y0,y1:sv.cut});firstOnPage=false}
+  return out}
+const soloCache=new Map();
+function soloPages(part){
+  const k=part.src+'|'+part.from+'|'+part.to;if(soloCache.has(k))return soloCache.get(k);
+  const pr=(async()=>{
+    const src=await srcPages(part),strips=[];
+    for(const [i,p] of src.entries()){const a=await analyze(p);for(const s of soloStrips(a,i===0))strips.push({p,...s})}
+    if(!strips.length)return [];
+    const W=src[0].w0,H=W*src[0].ratio,gap=H*.012,top=H*.03,pages=[];let cur=null,y=0;
+    for(const s of strips){const sh=(s.y1-s.y0)*s.p.h0*(W/s.p.w0);
+      if(!cur||y+sh>H-top&&cur.length){cur=[];pages.push(cur);y=top}
+      cur.push({...s,dy:y});y+=sh+gap}
+    return pages.map((ss,i)=>compPage(part,i+1,ss,W,H));
+  })();
+  soloCache.set(k,pr);pr.catch(()=>soloCache.delete(k));return pr}
+// looks like a pdf.js page to everything else: draws its strips from the score pages, one score page at a time
+function compPage(part,n,ss,W,H){
+  const pg={
+    getViewport({scale=1,offsetX=0,offsetY=0}={}){return {width:W*scale,height:H*scale,scale,offsetX,offsetY}},
+    render({canvasContext:ctx,viewport:v,background}){return {promise:(async()=>{
+      ctx.fillStyle=background||'#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+      for(const p of [...new Set(ss.map(s=>s.p))]){const mine=ss.filter(s=>s.p===p),k=v.scale*W/p.w0;
+        const a=Math.min(...mine.map(s=>s.y0)),b=Math.max(...mine.map(s=>s.y1));
+        const c=document.createElement('canvas');c.width=Math.ceil(p.w0*k);c.height=Math.max(1,Math.ceil((b-a)*p.h0*k));
+        await p.pg.render({canvasContext:c.getContext('2d'),viewport:p.pg.getViewport({scale:k,offsetY:-a*p.h0*k}),background:background||'#fff'}).promise;
+        for(const s of mine){const sy=(s.y0-a)*p.h0*k,sh=(s.y1-s.y0)*p.h0*k;
+          ctx.drawImage(c,0,sy,c.width,sh,v.offsetX,v.offsetY+s.dy*v.scale,c.width,sh)}
+        c.width=0;c.height=0}})()}},
+    getTextContent:async()=>({items:[],styles:{}}),commonObjs:{has:()=>false}};
+  return {src:part.src+'#solo'+part.from+'-'+part.to,n,pg,ratio:H/W,w0:W,h0:H}}
+// the solo's name, from the label printed left of its staff on the first score page
+async function soloName(part){
+  try{const src=await srcPages(part);for(const p of src.slice(0,2)){const a=await analyze(p);const st0=soloStrips(a,true);if(!st0.length)continue;
+    const sv=a.staves.find(x=>x.cut===st0[0].y1);const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+    const t=tc.items.filter(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);return x/v1.width<sv.left&&y/v1.height>sv.top-.01&&y/v1.height<sv.bot+.02}).map(it=>it.str).join(' ');
+    const nm=t.replace(/[^A-Za-z0-9 .&]/g,'').replace(/\s+/g,' ').trim().replace(/\s+in [A-G]$/,'');if(nm.length>=3)return nm}}catch(e){}
+  return 'Solo'}
+async function makeSolo(){
+  const s=R.song,part=R.part;if(!s||!part||part.solo)return;
+  const have=s.parts.find(x=>x.solo&&x.of===part.id);
+  if(have){R.part=have;st.prefs.part[s.id]=have.id;mark('prefs');drawChrome();return loadPart()}
+  toast('Finding the solo line…',8000);
+  const spec={src:part.src,from:part.from,to:part.to};
+  const pages=await soloPages(spec).catch(()=>[]);
+  if(!pages.length){toast('No solo line over a piano part found in these pages',4000);return}
+  const np={id:safeId('solo-'+part.id),name:(await soloName(spec))+' (solo)',src:part.src,from:part.from,to:part.to,solo:true,of:part.id};
+  s.parts.splice(s.parts.indexOf(part)+1,0,np);mark('lib',s.id);
+  R.part=np;st.prefs.part[s.id]=np.id;mark('prefs');drawChrome();loadPart();toast(`Made ${np.name}: ${pages.length} page${pages.length>1?'s':''}`,3000)}
 
 /* ---------- page analysis: margins, bottom small print, staff lines ---------- */
 const anaCache=new Map();
@@ -667,13 +790,23 @@ function analyzePixels(im){
     if(bestA<0){let mv=1e9;for(let y=Math.ceil(sv.bot)+2;y<nx.top-1;y++){if(rowAny[y]<mv){mv=rowAny[y];bestA=y}}if(bestA<0)bestA=(sv.bot+nx.top)/2;bestL=0}
     sv.cut=bestA+Math.min(bestL*.5,sh*.4);
   });
+  // systems: staves joined at their left end by the system's opening line (a solo staff over a piano's two staves makes one system of three)
+  const runL=y=>{y=Math.round(y);const o=y*w,need=Math.max(8,w*.03);let a=-1;for(let x=0;x<w;x++){if(lum[o+x]<200){if(a<0)a=x;if(x-a+1>=need)return a}else a=-1}return -1};
+  staves.forEach(sv=>{const a=runL(sv.top),b=runL(sv.bot),c=runL((sv.top+sv.bot)/2);sv.left=Math.min(...[a,b,c].filter(v=>v>=0),w)});
+  // how far up the markings over each staff reach (tempo, section titles), stopping at a clear gap
+  staves.forEach((sv,i)=>{const sh=Math.max(6,sv.bot-sv.top),lim=i?Math.ceil(staves[i-1].bot)+1:0;let last=Math.floor(sv.top),blank=0;
+    for(let y=Math.floor(sv.top)-1;y>=lim;y--){if(rowAny[y]>=2){last=y;blank=0}else if(++blank>sh*1.1)break}sv.up=last});
+  let sys=0;staves.forEach((sv,i)=>{if(i===0){sv.sys=0;return}const pv=staves[i-1];let ok=false;
+    if(Math.abs(pv.left-sv.left)<w*.02){const L=Math.round(Math.min(pv.left,sv.left)),ya=Math.ceil(pv.bot)+1,yb=Math.floor(sv.top)-1;
+      if(yb>ya)for(let x=Math.max(1,L-3);x<=Math.min(w-2,L+4)&&!ok;x++){let c=0;for(let y=ya;y<=yb;y++){const o=y*w;if(Math.min(lum[o+x-1],lum[o+x],lum[o+x+1])<170)c++}if(c>=(yb-ya+1)*.85)ok=true}}
+    sv.sys=ok?sys:++sys});
   let x0=w,x1=-1;
   for(let x=0;x<w;x++){let c=0;for(let y=top;y<=bot;y++){if(dark[y*w+x]&&++c>=2)break}if(c>=2){if(x<x0)x0=x;x1=x}}
   if(x1<0)return {crop:FULL,staves:[]};
   const px=w*.012,py=h*.01;
   let crop={x0:Math.max(0,(x0-px)/w),x1:Math.min(1,(x1+px)/w),y0:Math.max(0,(top-py)/h),y1:Math.min(1,(bot+py)/h)};
   if(crop.x1-crop.x0<.3||crop.y1-crop.y0<.15)crop=FULL;
-  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h,cut:s.cut/h}))};
+  return {crop,staves:staves.map(s=>({top:s.top/h,bot:s.bot/h,cut:s.cut/h,left:s.left/w,sys:s.sys,up:s.up/h}))};
 }
 /* bar lines in one staff: thin vertical lines that run from the top staff line to the bottom one and stop there.
    Gives where each measure starts (as fractions of the page width) and whether the line ends with a bar line. */
@@ -902,7 +1035,8 @@ async function nextTarget(){
   if(R.queue&&R.idx+1<R.queue.length){
     const en=R.queue[R.idx+1];const s=song(en.s);if(!s)return null;
     const parts=visibleParts(s,en);const p=parts.find(x=>x.id===st.prefs.part[s.id])||parts[0];
-    const k=p.src+'|'+p.from;if(R.nextCache&&R.nextCache.k===k)return R.nextCache.o;
+    const k=p.src+'|'+p.from+(p.solo?'|solo':'');if(R.nextCache&&R.nextCache.k===k)return R.nextCache.o;
+    if(p.solo){const ps=await soloPages(p).catch(()=>[]);if(!ps.length)return null;const o={...ps[0],label:s.title};R.nextCache={k,o};return o}
     const doc=await openDoc(p.src);const pg=await doc.getPage(p.from);const vp=pg.getViewport({scale:1});
     const o={src:p.src,n:p.from,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height,label:s.title};R.nextCache={k,o};return o;
   }
@@ -1086,7 +1220,7 @@ function settingsHTML(inReader){
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
-  ${inReader?'<label>This part</label><div class="row"><button class="btn" id="copyMk">Copy notes and jumps from another part…</button></div>':''}
+  ${inReader?`<label>This part</label><div class="grid1"><button class="btn" id="copyMk">Copy notes and jumps from another part…</button>${R.part&&!R.part.solo?'<button class="btn" id="mkSolo">Make a solo part from this score</button><p class="meta" style="margin:0">For a solo with piano: keeps only the solo line of each system, as its own part.</p>':''}</div>`:''}
   <p class="meta" style="margin-top:14px">The Preview button in the music sets a next page preview for each page. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
@@ -1102,6 +1236,7 @@ function wireSettings(root,inReader){
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
   const cm=root.querySelector('#copyMk');if(cm)cm.onclick=copyMenu;
+  const ms=root.querySelector('#mkSolo');if(ms)ms.onclick=()=>{closeSheet();makeSolo()};
 }
 function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.panAt=null;R.vt++;showPage(R.cur,{frac:f?Math.max(0,f.frac):0,fx:0})}
 function updZoomBtn(){$('bZoom').classList.toggle('hidden',Math.abs((R.zoom??1)-1)<.01&&!R.panned)}
@@ -1269,10 +1404,7 @@ function copyMenu(){
       toast(r.n?`Copied ${r.n}${r.skip?`. ${r.skip} skipped: no matching measure here`:''}`:r.skip?`Nothing copied: ${r.skip} had no matching measure here`:'Nothing to copy',5000)}
     catch(e){closeSheet();toast('Couldn’t copy: '+(e&&e.message||'the other part didn’t load'),5000)}};
 }
-async function partPages(part){
-  const pdf=await openDoc(part.src),pages=[];
-  for(let n=part.from;n<=Math.min(part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
-  return pages}
+async function partPages(part){return part.solo?soloPages(part):srcPages(part)}
 async function barsFor(pages,mk){for(const q of pages){if(!q.ana)await analyze(q);if(!q.bars)await analyzeBars(q)}return barListFor(pages,mk)}
 // where a point sits: which measure, how far along it, and how far above or below that line's staff
 function toMeasure(L,pos){
