@@ -143,6 +143,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 .sw button.on{outline:3px solid var(--acc);outline-offset:2px}
 input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 .track{height:14px;border-radius:7px;margin:-6px 0 4px}
+.grid1{display:grid;gap:8px}.chip.on .meta{color:inherit;opacity:.85}.grid1 .chip{white-space:normal;line-height:1.3;padding:8px 12px;height:auto}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .list{list-style:none;padding:0;margin:8px 0}
 .list li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);min-height:48px}
@@ -582,7 +583,7 @@ function analyze(p){
   })();
   anaCache.set(k,pr);pr.then(r=>{p.ana=r},()=>anaCache.delete(k));return pr;
 }
-/* bar lines need a sharper picture than the page analysis: render once more at twice the size, only when measure numbers are on */
+/* bar lines need a sharper picture than the page analysis: render once more at twice the size */
 const barCache=new Map();
 function analyzeBars(p){
   const k=p.src+'|'+p.n;if(barCache.has(k)){const c=barCache.get(k);c.then(r=>{p.bars=r},()=>{});return c}
@@ -801,7 +802,7 @@ function findBars(lum,w,h,sv){
     let busy=0;if(!hbar&&num){const cx=(x0+x1)/2;for(let y=Math.round(top+sp*.2);y<=Math.round(bot-sp*.2);y++){const off=((y-top)/sp)%1;if(off<.25||off>.75)continue;for(let x=Math.round(x0+sp*.3);x<x1-sp*.3;x++)if(Math.abs(x-cx)>sp*1.6&&dk(x,y))busy++}}
     if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0})});
   const pn=readLineNum(dk,left,top,bot,sp);
-  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,rests,printed:pn};
+  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn};
 }
 function cropOf(p){return st.prefs.trim&&p.ana?p.ana.crop:FULL}
 
@@ -967,23 +968,26 @@ function drawOverlays(){
     if(j.from.page===p.n) h+=`<button class="jfrom" data-jf="${esc(j.id)}" style="left:${j.from.x*100}%;top:${j.from.y*100}%;font-size:calc(var(--w) * 0.028)">${esc(j.label)} ↘</button>`;
     if(j.to&&j.to.page===p.n) h+=`<button class="jto" data-jt="${esc(j.id)}" style="left:${j.to.x*100}%;top:${j.to.y*100}%;font-size:calc(var(--w) * 0.024)">◎ ${esc(j.label)}</button>`;
   }
-  if(st.prefs.bars){const L=barList();
-    if(L){R.barItems=L;const ns=R.pages.map(q=>q.numStyle).find(Boolean);
+  // measures are always numbered (copying marks between parts uses them); the setting only shows or hides the numbers
+  {const L=barList();
+    if(L&&!st.prefs.bars)R.barItems=L;
+    else if(L){R.barItems=L;const ns=R.pages.map(q=>q.numStyle).find(Boolean);
       // a scan has no text to copy from, so size ours like the digits printed at the line starts
       const ph=R.pages.flatMap(q=>q.bars||[]).map(r=>r&&r.printed&&r.printed.sure?r.printed.h:0).find(Boolean);
       L.forEach((b,i)=>{if(b.page!==p.n||!b.shown&&!b.fixed)return;
         const fs=ns?ns.size:ph?ph*b.sp*p.ratio/.7:b.sp*p.ratio*1.9,ff=ns&&ns.sans?'font-family:Helvetica,Arial,sans-serif;':'',fst=(ns&&ns.italic?'font-style:italic;':'')+(ns&&ns.bold?'font-weight:700;':'');
         h+=`<div class="mnum${b.fixed?' fixed':''}${b.first?' first':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.5)*100}%;font-size:calc(var(--w) * ${fs.toFixed(4)});${ff}${fst}">${b.label}</div>`})}
-    else{const part=R.part;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
+    else{const part=R.part;R.barItems=null;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
   ovEl.innerHTML=h;
 }
 /* measure numbers for the whole part, from the bar lines found on each page, with the player's fixes */
-function barList(){
-  if(!R.pages.length||!R.pages.every(q=>q.ana&&q.bars))return null;
-  const fx=marks().bars||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[];
+function barList(){return barListFor(R.pages,marks())}
+function barListFor(pages,mk){
+  if(!pages.length||!pages.every(q=>q.ana&&q.bars))return null;
+  const fx=(mk&&mk.bars)||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[];
   // first pass: the measures on each line of music, with how many bars each one counts for
   const lines=[];let cont=false;
-  for(const p of R.pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
+  for(const p of pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
     if(!sv.starts||!sv.starts.length&&!add.length)return;
     const sh=sv.bot-sv.top,on=a=>a.page===p.n&&a.y>=sv.top-sh*.7&&a.y<=sv.bot+sh*.7,near=(a,x)=>on(a)&&Math.abs(a.x-x)<.015;
     const cont0=cont;let xs=(cont?sv.starts.slice(1):sv.starts.slice()).filter(x=>!del.some(d=>near(d,x)));
@@ -1004,10 +1008,10 @@ function barList(){
   lines.forEach((L,k)=>{
     if(L.pr&&!L.ms[0].o){const nx=lines[k+1]&&lines[k+1].pr;
       if(L.pr.text||L.pr.n===n||nx&&nx.n-L.pr.n===L.count&&L.pr.n>=1)n=L.pr.n}
-    for(const m of L.ms){if(m.o)n=m.o.n;
-      out.push({page:L.p.n,x:m.x,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
+    L.ms.forEach((m,mi)=>{if(m.o)n=m.o.n;
+      out.push({page:L.p.n,x:m.x,x1:(L.ms[mi+1]||{}).x??L.sv.right??.97,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
         label:m.len>1?`${n}–${n+m.len-1}`:m.unknown?`${n}–?`:`${n}`,fixed:!!m.o||m.fixed});
-      n+=m.len}
+      n+=m.len})
   });
   return out;
 }
@@ -1082,6 +1086,7 @@ function settingsHTML(inReader){
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
+  ${inReader?'<label>This part</label><div class="row"><button class="btn" id="copyMk">Copy notes and jumps from another part…</button></div>':''}
   <p class="meta" style="margin-top:14px">The Preview button in the music sets a next page preview for each page. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
@@ -1096,6 +1101,7 @@ function wireSettings(root,inReader){
   const tzr=root.querySelector('#tzr');tzr.oninput=()=>{st.prefs.tz=+tzr.value;root.querySelector('#tzv').textContent=tzr.value+'%';if(live()){updTz();$('tz').classList.toggle('hidden',st.prefs.nav==='swipe')}clearTimeout(tp);tp=setTimeout(()=>mark('prefs'),300)};root.querySelector('#bgc').oninput=upd;
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
+  const cm=root.querySelector('#copyMk');if(cm)cm.onclick=copyMenu;
 }
 function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.panAt=null;R.vt++;showPage(R.cur,{frac:f?Math.max(0,f.frac):0,fx:0})}
 function updZoomBtn(){$('bZoom').classList.toggle('hidden',Math.abs((R.zoom??1)-1)<.01&&!R.panned)}
@@ -1233,6 +1239,65 @@ addEventListener('pointerup',e=>{const a=aim;if(!a||e.pointerId!==a.id)return;ai
 addEventListener('pointercancel',()=>{if(aim){clearTimeout(aim.tm);aim=null;loupeHide()}},true);
 sc.addEventListener('touchstart',e=>{if(e.touches.length>1&&aim){clearTimeout(aim.tm);aim=null;loupeHide()}},{passive:true});
 sc.addEventListener('touchmove',e=>{if(aim&&aim.on)e.preventDefault()},{passive:false});
+
+/* copy marks from another part of the same song (also the same song added from a separate PDF).
+   Each mark is placed by measure number, so it lands in the same measure even where the lines break differently. */
+const normTitle=t=>(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+function copySources(){
+  const me=R.song,t=normTitle(me.title),out=[];
+  for(const s of allSongs())if(s.id===me.id||t&&normTitle(s.title)===t)for(const p of s.parts){
+    if(s.id===me.id&&p.id===R.part.id)continue;const m=st.marks[partKey(s,p)];if(!m)continue;
+    const nn=(m.notes||[]).filter(x=>x.kind!=='acc').length,na=(m.notes||[]).filter(x=>x.kind==='acc').length,nj=(m.jumps||[]).length;
+    if(nn+na+nj)out.push({s,p,m,nn,na,nj})}
+  return out}
+function copyMenu(){
+  const src=copySources();
+  if(!src.length){sheet(`<h3>Copy notes and jumps</h3><p class="meta">No other part of “${esc(R.song.title)}” has notes, accidentals or jumps yet. Parts of the same song from another PDF count too, when the song has the same title.</p><div class="row"><button class="btn pri" id="cok">OK</button></div>`);$('cok').onclick=closeSheet;return}
+  const cnt=o=>[o.nn&&`${o.nn} note${o.nn>1?'s':''}`,o.nj&&`${o.nj} jump${o.nj>1?'s':''}`,o.na&&`${o.na} accidental${o.na>1?'s':''}`].filter(Boolean).join(', ');
+  sheet(`<h3>Copy into ${esc(R.part.name)}</h3><p class="meta">Each one goes into the same measure number in this part.</p>
+  <label>From</label><div class="grid1">${src.map((o,i)=>`<button class="chip ${i?'':'on'}" data-src="${i}" style="text-align:left">${esc(o.p.name)}${o.s.id===R.song.id?'':` <span class="meta">(from another PDF)</span>`}<br><span class="meta">${cnt(o)}</span></button>`).join('')}</div>
+  <label>What to copy</label><div class="row"><button class="chip on" data-k="notes">Notes</button><button class="chip on" data-k="jumps">Jumps</button><button class="chip" data-k="acc">Accidentals</button></div>
+  <p class="meta">Accidentals are off to start with, because other parts usually play different notes.</p>
+  <div class="row" style="margin-top:12px"><button class="btn" id="cno">Cancel</button><span class="sp"></span><button class="btn pri" id="cgo">Copy</button></div>`);
+  const sh=$('sheet');let pick=0;
+  sh.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{pick=+b.dataset.src;sh.querySelectorAll('[data-src]').forEach(x=>x.classList.toggle('on',x===b))});
+  sh.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+  $('cno').onclick=closeSheet;
+  $('cgo').onclick=async()=>{const want={};sh.querySelectorAll('[data-k]').forEach(b=>want[b.dataset.k]=b.classList.contains('on'));
+    const btn=$('cgo');btn.disabled=true;btn.textContent='Copying…';
+    try{const r=await copyMarks(src[pick],want);closeSheet();
+      toast(r.n?`Copied ${r.n}${r.skip?`. ${r.skip} skipped: no matching measure here`:''}`:r.skip?`Nothing copied: ${r.skip} had no matching measure here`:'Nothing to copy',5000)}
+    catch(e){closeSheet();toast('Couldn’t copy: '+(e&&e.message||'the other part didn’t load'),5000)}};
+}
+async function partPages(part){
+  const pdf=await openDoc(part.src),pages=[];
+  for(let n=part.from;n<=Math.min(part.to,pdf.numPages);n++){const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});pages.push({src:part.src,n,pg,ratio:vp.height/vp.width,w0:vp.width,h0:vp.height})}
+  return pages}
+async function barsFor(pages,mk){for(const q of pages){if(!q.ana)await analyze(q);if(!q.bars)await analyzeBars(q)}return barListFor(pages,mk)}
+// where a point sits: which measure, how far along it, and how far above or below that line's staff
+function toMeasure(L,pos){
+  const on=L.filter(b=>b.page===pos.page);if(!on.length)return null;
+  const lines=[...new Set(on.map(b=>b.y))],dist=y=>{const b=on.find(q=>q.y===y),h=4*b.sp;return pos.y<y?y-pos.y:pos.y>y+h?pos.y-y-h:0};
+  const ly=lines.reduce((a,y)=>dist(y)<dist(a)?y:a,lines[0]),row=on.filter(b=>b.y===ly).sort((a,b)=>a.x-b.x);
+  const b=row.filter(q=>q.x<=pos.x).pop()||row[0],w=Math.max(.01,b.x1-b.x);
+  // inside a long rest, keep which bar of it
+  return {n:b.n,len:b.len,fx:(pos.x-b.x)/w,dy:(pos.y-b.y)/(4*b.sp)}}
+function fromMeasure(L,at){
+  const b=L.find(q=>q.n===at.n)||L.find(q=>at.n>q.n&&at.n<q.n+q.len);if(!b)return null;
+  const w=Math.max(.01,b.x1-b.x);
+  return {page:b.page,x:clamp(b.x+at.fx*w,0,.99),y:clamp(b.y+at.dy*4*b.sp,0,.99)}}
+async function copyMarks(o,want){
+  const part=R.part;
+  const [srcL,dstL]=await Promise.all([partPages(o.p).then(pg=>barsFor(pg,o.m)),barsFor(R.pages,marks())]);
+  if(R.part!==part)throw new Error('the part changed');
+  if(!srcL||!srcL.length||!dstL||!dstL.length)throw new Error('no measures found');
+  const m=marks(true);let n=0,skip=0;const map=pos=>{const a=toMeasure(srcL,pos);return a&&fromMeasure(dstL,a)};
+  for(const x of o.m.notes||[]){const acc=x.kind==='acc';if(acc?!want.acc:!want.notes)continue;
+    const q=map(x);if(!q){skip++;continue}m.notes.push({...x,id:uid(),page:q.page,x:q.x,y:q.y});n++}
+  if(want.jumps)for(const j of o.m.jumps||[]){const f=map(j.from),t=j.to?map(j.to):null;
+    if(!f||j.to&&!t){skip++;continue}m.jumps.push({...j,id:uid(),from:f,to:t});n++}
+  if(n){mark('marks',pk());drawOverlays()}
+  return {n,skip}}
 
 /* nudge: arrows move a mark one small step at a time, with the magnifier showing where it is */
 let lockTold=0;
