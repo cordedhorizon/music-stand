@@ -69,6 +69,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #pgc{position:absolute;inset:0}
 #pgc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ov{position:absolute}
+.trsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #prev{position:absolute;z-index:2;background:var(--pbg,#fff);box-shadow:0 -2px 8px #0004;border-top:3px solid #1f5fbf;cursor:pointer}
 #prev canvas{display:block}
 #prevLbl{position:absolute;left:4px;top:-3px;transform:translateY(-100%);background:#1f5fbf;color:#fff;font-size:11px;font-weight:700;padding:1px 8px;border-radius:6px 6px 0 0;white-space:nowrap;max-width:80vw;overflow:hidden;text-overflow:ellipsis}
@@ -935,8 +936,60 @@ function findBars(lum,w,h,sv){
     let busy=0;if(!hbar&&num){const cx=(x0+x1)/2;for(let y=Math.round(top+sp*.2);y<=Math.round(bot-sp*.2);y++){const off=((y-top)/sp)%1;if(off<.25||off>.75)continue;for(let x=Math.round(x0+sp*.3);x<x1-sp*.3;x++)if(Math.abs(x-cx)>sp*1.6&&dk(x,y))busy++}}
     if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0})});
   const pn=readLineNum(dk,left,top,bot,sp);
-  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn};
+  const hd=findHeads(lum,w,h,top,sp,left,right,bars);
+  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn,heads:hd.heads,ks:hd.ks};
 }
+/* noteheads on one staff, for the transposition helper: dark ovals a space tall sitting on a line or in a space,
+   with room above or below (so letters and time signatures don't count). k = half spaces down from the top line. */
+function findHeads(lum,w,h,top,sp,left,right,bars){
+  const D=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&lum[y*w+x]<150,half=sp/2;
+  const lineRow=y=>{const k=(y-top)/sp;return k>-.15&&k<4.15&&Math.abs(k-Math.round(k))*sp<=Math.max(1.5,sp*.14)};
+  const rx=sp*.62,ry=sp*.47,cands=[];
+  const inBar=x=>bars.some(g=>x>=g.a-sp*.7&&x<=g.b+sp*.7);
+  const ov=(cx,cy)=>{let n=0,t=0,ni=0,ti=0,nr=0,tr=0;
+    for(let y=Math.round(cy-ry);y<=Math.round(cy+ry);y++){const dy=(y-cy)/ry;
+      for(let x=Math.round(cx-rx);x<=Math.round(cx+rx);x++){const dx=(x-cx)/rx,r=dx*dx+dy*dy;if(r>1)continue;const d=D(x,y);t++;if(d)n++;
+        if(lineRow(y))continue;if(r<.25){ti++;if(d)ni++}else if(r>.5){tr++;if(d)nr++}}}
+    return {fill:t?n/t:0,inner:ti?ni/ti:1,ring:tr?nr/tr:0}};
+  // a ledger line through or next to a head out of the staff
+  const ledger=(cx,y)=>{let n=0,t=0;y=Math.round(y);for(let x=Math.round(cx-sp*.85);x<=Math.round(cx+sp*.85);x++){t++;if(D(x,y)||D(x,y-1)||D(x,y+1))n++}return n>=t*.85};
+  const room=(cx,cy,dir)=>{let n=0,t=0;const y0=cy+dir*sp*.8,y1=cy+dir*sp*1.05;
+    for(let y=Math.round(Math.min(y0,y1));y<=Math.round(Math.max(y0,y1));y++){if(lineRow(y))continue;for(let x=Math.round(cx-sp*.3);x<=Math.round(cx+sp*.3);x++){t++;if(D(x,y))n++}}return !t||n/t<.45};
+  // what opens the line: the clef, then the key signature's sharps or flats, then maybe a time signature. Notes come after.
+  const yA=Math.round(top-sp*1.6),yB=Math.round(top+sp*5);
+  const colInk=x=>{let n=0,a=1e9,b=-1;for(let y=yA;y<=yB;y++){if(lineRow(y))continue;if(D(x,y)){n++;if(y<a)a=y;b=y}}return {n,a,b}};
+  const objs=[];{let o=null;for(let x=Math.round(left);x<Math.min(right,left+sp*16);x++){const c=colInk(x);
+    if(c.n>0){if(o&&x-o.x1<=1){o.x1=x;o.a=Math.min(o.a,c.a);o.b=Math.max(o.b,c.b);o.cols.push(c)}else objs.push(o={x0:x,x1:x,a:c.a,b:c.b,cols:[c]})}}}
+  // a flat's stem and its bowl can come apart where a staff line is left out: join pieces that sit close and stay narrow
+  for(let i=0;i+1<objs.length;i++){const a=objs[i],b=objs[i+1];if(b.x0-a.x1<=Math.max(2,sp*.2)&&b.x1-a.x0+1<=sp*1.1&&a.b-a.a<sp*4){
+    for(let x=a.x1+1;x<b.x0;x++)a.cols.push({n:0,a:1e9,b:-1});a.cols.push(...b.cols);a.x1=b.x1;a.a=Math.min(a.a,b.a);a.b=Math.max(a.b,b.b);objs.splice(i+1,1);i--}}
+  let ks=0,musicX=left+sp*2.6;{let i=0;
+    while(objs[i]&&(objs[i].x1-objs[i].x0+1)<sp*.4&&i<2)i++;// the line that opens the system
+    if(objs[i]&&objs[i].b-objs[i].a>sp*4.2){musicX=objs[i].x1+1;i++}// the clef
+    let sh=0,fl=0;
+    for(;i<objs.length;i++){const o=objs[i],ht=(o.b-o.a)/sp,wd=(o.x1-o.x0+1)/sp;
+      if(ht>=1.6&&ht<=3.4&&wd<=1.45){// strokes: columns with a tall dark run
+        // a sharp: two tall strokes, a third of a space or more apart; a flat: one, at its left
+        const gs=[];let prev=-9;o.cols.forEach((c,j)=>{if(c.n>=sp*1.3){if(j-prev>1)gs.push(j);prev=j}});
+        const two=gs.length>=2&&gs.at(-1)-gs[0]>=sp*.3;
+        if(wd>=.7&&two)sh++;else if(wd<.95&&gs.length)fl++;else break;musicX=o.x1+1}
+      else if(ht>=3.2&&ht<=4.8&&wd>=.9&&wd<=2.2&&(sh||fl||i<=2)){musicX=o.x1+1;break}// time signature
+      else break}
+    ks=sh&&!fl?Math.min(7,sh):fl&&!sh?-Math.min(7,fl):0}
+  const x0=Math.round(musicX+sp*.4),x1=Math.round(right-sp*.6);
+  for(let k=-6;k<=14;k++){const cy=top+k*half;
+    for(let x=x0;x<=x1;x++){if(inBar(x))continue;const o=ov(x,cy);
+      const solid=o.fill>=.8,hollow=!solid&&o.ring>=.62&&o.inner<=.3;if(!solid&&!hollow)continue;
+      if(!room(x,cy,-1)&&!room(x,cy,1))continue;
+      // a time signature just after a bar line: digits fill both halves of the staff
+      if(bars.some(g=>x>g.b&&x-g.b<sp*2.4)){const dens=(y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){if(lineRow(y))continue;for(let xx=Math.round(x-sp*.3);xx<=Math.round(x+sp*.3);xx++){t++;if(D(xx,y))n++}}return t?n/t:0};
+        if(dens(top+sp*.3,top+sp*1.7)>.3&&dens(top+sp*2.3,top+sp*3.7)>.3)continue}
+      if(k>9||k<-1){let ok=true;if(k>8){for(let j=10;j<=k;j+=2)if(!ledger(x,top+j*half))ok=false}else{for(let j=-2;j>=k;j-=2)if(!ledger(x,top+j*half))ok=false}if(!ok)continue}
+      cands.push({x,k,s:solid?o.fill:o.ring*.9,hollow})}}
+  cands.sort((a,b)=>b.s-a.s);const heads=[];
+  for(const c of cands)if(!heads.some(q=>Math.abs(q.x-c.x)<sp*.9&&Math.abs(q.k-c.k)<=1))heads.push(c);
+  heads.sort((a,b)=>a.x-b.x);
+  return {heads:heads.map(q=>({x:q.x/w,k:q.k,o:q.hollow?1:0})),ks}}
 function cropOf(p){return st.prefs.trim&&p.ana?p.ana.crop:FULL}
 
 /* ---------- rendering, with a small cache so turns are instant ---------- */
@@ -1112,6 +1165,7 @@ function drawOverlays(){
         const fs=ns?ns.size:ph?ph*b.sp*p.ratio/.7:b.sp*p.ratio*1.9,ff=ns&&ns.sans?'font-family:Helvetica,Arial,sans-serif;':'',fst=(ns&&ns.italic?'font-style:italic;':'')+(ns&&ns.bold?'font-weight:700;':'');
         h+=`<div class="mnum${b.fixed?' fixed':''}${b.first?' first':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.5)*100}%;font-size:calc(var(--w) * ${fs.toFixed(4)});${ff}${fst}">${b.label}</div>`})}
     else{const part=R.part;R.barItems=null;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
+  h=trSvg(p)+h;trApply();
   ovEl.innerHTML=h;
 }
 /* measure numbers for the whole part, from the bar lines found on each page, with the player's fixes */
@@ -1220,7 +1274,7 @@ function settingsHTML(inReader){
   <label for="ink">Music notes shade</label><div class="track" style="background:linear-gradient(90deg,#000,#fff);border:1px solid var(--line)"></div><input type="range" id="ink" min="0" max="100" value="${P.ink}">
   <label for="bgc">Background color</label><div class="track" style="background:${bgTrack};border:1px solid var(--line)"></div><input type="range" id="bgc" min="0" max="100" value="${P.bg}">
   <div class="row" style="margin-top:8px"><button class="btn small" id="lookReset">Black on white</button>${inReader?'<button class="btn small" id="zfit">Reset zoom</button>':''}</div>
-  ${inReader?`<label>This part</label><div class="grid1"><button class="btn" id="copyMk">Copy notes and jumps from another part…</button>${R.part&&!R.part.solo?'<button class="btn" id="mkSolo">Make a solo part from this score</button><p class="meta" style="margin:0">For a solo with piano: keeps only the solo line of each system, as its own part.</p>':''}</div>`:''}
+  ${inReader?`<label>This part</label><div class="grid1"><button class="btn" id="trMk">Transpose…</button><button class="btn" id="copyMk">Copy notes and jumps from another part…</button>${R.part&&!R.part.solo?'<button class="btn" id="mkSolo">Make a solo part from this score</button><p class="meta" style="margin:0">For a solo with piano: keeps only the solo line of each system, as its own part.</p>':''}</div>`:''}
   <p class="meta" style="margin-top:14px">The Preview button in the music sets a next page preview for each page. Pinch to zoom; the Reset button or a two-finger double tap puts it back. Upright and sideways each keep their own zoom. The screen stays on while music is open. Page-turn pedals: arrow keys, Page Up/Down and Space turn pages.</p>`;
 }
 function wireSettings(root,inReader){
@@ -1236,6 +1290,7 @@ function wireSettings(root,inReader){
   root.querySelector('#lookReset').onclick=()=>{root.querySelector('#ink').value=0;root.querySelector('#bgc').value=0;upd()};
   const zf=root.querySelector('#zfit');if(zf)zf.onclick=()=>{resetZoom();closeSheet()};
   const cm=root.querySelector('#copyMk');if(cm)cm.onclick=copyMenu;
+  const tm=root.querySelector('#trMk');if(tm)tm.onclick=transposeMenu;
   const ms=root.querySelector('#mkSolo');if(ms)ms.onclick=()=>{closeSheet();makeSolo()};
 }
 function resetZoom(){if(!R.pages.length)return;const f=frac();setZoom(1);R.panAt=null;R.vt++;showPage(R.cur,{frac:f?Math.max(0,f.frac):0,fx:0})}
@@ -1430,6 +1485,68 @@ async function copyMarks(o,want){
     if(!f||j.to&&!t){skip++;continue}m.jumps.push({...j,id:uid(),from:f,to:t});n++}
   if(n){mark('marks',pk());drawOverlays()}
   return {n,skip}}
+
+/* ---------- transposition helper: the printed notes, moved to a new key and drawn in red over the page ---------- */
+const NAT=[0,2,4,5,7,9,11],LET='CDEFGAB',SH_ORD=[3,0,4,1,5,2,6],FL_ORD=[6,2,5,1,4,0,3];
+const KEYS=['C♭','G♭','D♭','A♭','E♭','B♭','F','C','G','D','A','E','B','F♯','C♯'];
+const keyAlt=(step,f)=>f>0&&SH_ORD.slice(0,f).includes(step)?1:f<0&&FL_ORD.slice(0,-f).includes(step)?-1:0;
+const ksText=f=>f>0?`${f}♯`:f<0?`${-f}♭`:'no ♯ or ♭';
+const INTS=[[1,'Half step'],[2,'Whole step'],[3,'Minor 3rd'],[4,'Major 3rd'],[5,'4th'],[6,'Tritone'],[7,'5th'],[8,'Minor 6th'],[9,'Major 6th'],[10,'Minor 7th'],[11,'Major 7th'],[12,'Octave']];
+function trOf(){st.prefs.tr=st.prefs.tr||{};return st.prefs.tr[pk()]||null}
+function trSet(o){st.prefs.tr=st.prefs.tr||{};st.prefs.tr[pk()]=o;mark('prefs')}
+function trDefault(){return {on:false,n:2,up:true,key:'auto',clef:'treble',notes:true,names:false,newKey:true,fade:false,beside:false,spell:'auto',oct:0}}
+// the key printed on the page: what most lines of this part show
+function trFoundKey(){const c={};for(const q of R.pages)for(const b of q.bars||[])if(b&&b.starts&&b.starts.length&&b.ks!=null)c[b.ks]=(c[b.ks]||0)+1;
+  const e=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return e?+e[0]:null}
+// the move: semitones, letter steps and the new key, spelled the simplest way (or with sharps or flats, by the setting)
+function trPlan(t,f){
+  const m=t.n,base=(((m*7)%12)+12)%12,b0=base>5?base-12:base,sg=t.up?1:-1;
+  let best=null;for(const d of [b0,b0-12,b0+12]){const nf=f+sg*d;if(Math.abs(nf)>7)continue;
+    const sc=t.spell==='sharps'?-nf:t.spell==='flats'?nf:Math.abs(nf);if(!best||sc<best.sc)best={d,nf,sc}}
+  if(!best)best={d:b0,nf:f+sg*b0};
+  const steps0=(((4*best.d)%7)+7)%7+7*Math.floor(m/12);
+  return {semi:sg*m,steps:sg*steps0,from:f,to:best.nf}}
+function trSvg(p){
+  const t=trOf();if(!t||!t.on||!p.bars)return '';
+  const fk=trFoundKey()??0,top0=t.clef==='bass'?26:38,R0=p.ratio*1000,red='#e0332b';
+  let g='';
+  for(const b of p.bars){if(!b||!b.heads||!b.starts||!b.starts.length)continue;
+    // each line by its own key signature, so key changes are followed
+    const f=t.key==='auto'?(b.ks??fk):+t.key,P=trPlan(t,f);
+    const spv=b.sp*R0,Y=k=>(b.top+k*b.sp/2)*R0;
+    if(t.newKey){g+=`<text x="${(b.starts[0]*1000+spv*3.5).toFixed(1)}" y="${(Y(-2.4)).toFixed(1)}" font-size="${(spv*1.05).toFixed(1)}" fill="${red}" font-weight="700" font-family="Helvetica,Arial,sans-serif">→ ${KEYS[P.to+7]} (${ksText(P.to)})</text>`}
+    for(const h of b.heads){const d=top0-h.k,d2=d+P.steps+7*(t.oct||0),k2=top0-d2,x=h.x*1000+(t.beside?spv*1.15:0),y=Y(k2);
+      if(t.notes){
+        for(let j=10;j<=k2;j+=2)g+=`<line x1="${(x-spv*.85).toFixed(1)}" x2="${(x+spv*.85).toFixed(1)}" y1="${Y(j).toFixed(1)}" y2="${Y(j).toFixed(1)}" stroke="${red}" stroke-width="${(spv*.12).toFixed(2)}"/>`;
+        for(let j=-2;j>=k2;j-=2)g+=`<line x1="${(x-spv*.85).toFixed(1)}" x2="${(x+spv*.85).toFixed(1)}" y1="${Y(j).toFixed(1)}" y2="${Y(j).toFixed(1)}" stroke="${red}" stroke-width="${(spv*.12).toFixed(2)}"/>`;
+        g+=h.o?`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(spv*.55).toFixed(1)}" ry="${(spv*.38).toFixed(1)}" transform="rotate(-20 ${x.toFixed(1)} ${y.toFixed(1)})" fill="none" stroke="${red}" stroke-width="${(spv*.18).toFixed(2)}" opacity=".9"/>`
+          :`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(spv*.6).toFixed(1)}" ry="${(spv*.42).toFixed(1)}" transform="rotate(-20 ${x.toFixed(1)} ${y.toFixed(1)})" fill="${red}" opacity=".82"/>`}
+      if(t.names){const st2=((d2%7)+7)%7,al=keyAlt(st2,P.to);
+        g+=`<text x="${(h.x*1000).toFixed(1)}" y="${Y(11.2).toFixed(1)}" font-size="${(spv*1.1).toFixed(1)}" fill="${red}" font-weight="700" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">${LET[st2]}${al>0?'♯':al<0?'♭':''}</text>`}}}
+  return g?`<svg class="trsvg" viewBox="0 0 1000 ${R0.toFixed(1)}" preserveAspectRatio="none">${g}</svg>`:''}
+function trApply(){const t=trOf();pgc.style.opacity=t&&t.on&&t.fade?'.4':''}
+function transposeMenu(){
+  const t=Object.assign(trDefault(),trOf()||{}),found=trFoundKey();
+  const ch=(k,v,l)=>`<button class="chip ${String(t[k])===String(v)?'on':''}" data-tk="${k}" data-tv="${v}">${l}</button>`;
+  const tg=(k,l)=>`<button class="chip ${t[k]?'on':''}" data-tt="${k}">${l}</button>`;
+  const P=trPlan(t,t.key==='auto'?(found??0):+t.key);
+  sheet(`<h3>Transpose</h3><p class="meta">Reads the notes on the page and draws them in red in the new key. Notes with a sharp, flat or natural printed beside them are moved as if it weren't there, so check those.</p>
+  <div class="row">${ch('on',false,'Off')}${ch('on',true,'On')}</div>
+  <label>Move the notes</label><div class="row">${ch('up',true,'Up')}${ch('up',false,'Down')}</div>
+  <div class="row" style="margin-top:6px">${INTS.map(([n,l])=>ch('n',n,l)).join('')}</div>
+  <p class="meta" style="margin:6px 0 0">B♭ trumpet part for a C instrument: down a whole step. Concert pitch music for B♭ trumpet: up a whole step.</p>
+  <label>Key printed on the page</label><div class="row">${ch('key','auto','Found: '+(found==null?'none yet':ksText(found)))}</div>
+  <div class="row" style="margin-top:6px">${[-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7].map(f=>ch('key',f,f?ksText(f):'None')).join('')}</div>
+  <p class="meta" style="margin:6px 0 0">New key: <b>${KEYS[P.to+7]} (${ksText(P.to)})</b></p>
+  <label>Show</label><div class="row">${tg('notes','Red notes')}${tg('names','Letter names under the line')}${tg('newKey','New key at each line')}${tg('fade','Fade the printed music')}</div>
+  <label>Red notes</label><div class="row">${ch('beside',false,'On top of the printed note')}${ch('beside',true,'Just to the right')}</div>
+  <div class="row" style="margin-top:6px">${ch('oct',-1,'An octave lower')}${ch('oct',0,'As moved')}${ch('oct',1,'An octave higher')}</div>
+  <label>Spell the new key with</label><div class="row">${ch('spell','auto','Fewest ♯ or ♭')}${ch('spell','sharps','Sharps')}${ch('spell','flats','Flats')}</div>
+  <label>Clef</label><div class="row">${ch('clef','treble','Treble')}${ch('clef','bass','Bass')}</div>`);
+  const sh=$('sheet'),save=()=>{trSet(t);trApply();drawOverlays();transposeMenu()};
+  sh.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{let v=b.dataset.tv;v=v==='true'?true:v==='false'?false:/^-?\d+$/.test(v)?+v:v;t[b.dataset.tk]=v;save()});
+  sh.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{t[b.dataset.tt]=!t[b.dataset.tt];save()});
+}
 
 /* nudge: arrows move a mark one small step at a time, with the magnifier showing where it is */
 let lockTold=0;
