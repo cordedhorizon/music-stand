@@ -218,7 +218,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=9, APP_DATE='2026-12-17';
+const APP_VERSION=10, APP_DATE='2026-12-17';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -665,8 +665,8 @@ function soloPages(part){
   soloCache.set(k,pr);pr.catch(()=>soloCache.delete(k));return pr}
 // looks like a pdf.js page to everything else: draws its strips from the score pages, one score page at a time
 function compPage(part,n,ss,W,H){
-  const pg={
-    getViewport({scale=1,offsetX=0,offsetY=0}={}){return {width:W*scale,height:H*scale,scale,offsetX,offsetY}},
+  const fonts=new Map(),pg={
+    getViewport({scale=1,offsetX=0,offsetY=0}={}){return {width:W*scale,height:H*scale,scale,offsetX,offsetY,convertToViewportPoint:(x,y)=>[x*scale+offsetX,y*scale+offsetY]}},
     render({canvasContext:ctx,viewport:v,background}){return {promise:(async()=>{
       ctx.fillStyle=background||'#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
       for(const p of [...new Set(ss.map(s=>s.p))]){const mine=ss.filter(s=>s.p===p),k=v.scale*W/p.w0;
@@ -677,7 +677,17 @@ function compPage(part,n,ss,W,H){
         for(const s of mine){const sy=(s.y0-a)*p.h0*k,sh=(s.y1-s.y0)*p.h0*k;
           ctx.drawImage(c,0,sy,c.width,sh,v.offsetX,v.offsetY+s.dy*v.scale,c.width,sh)}
         c.width=0;c.height=0}})()}},
-    getTextContent:async()=>({items:[],styles:{}}),commonObjs:{has:()=>false}};
+    // the score's own text inside the strips, moved to where the strips sit here (so printed measure numbers are read, not guessed)
+    getTextContent:async()=>{const items=[],styles={};
+      for(const p of [...new Set(ss.map(s=>s.p))]){let tc;try{tc=await p.pg.getTextContent()}catch(e){continue}
+        const v1=p.pg.getViewport({scale:1}),k=W/p.w0;
+        for(const it of tc.items){if(!it.str||!it.str.trim())continue;const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]),fx=x/v1.width,fy=y/v1.height;
+          if((p.mask||[]).some(m=>Math.abs(m.x-fx)<.01&&Math.abs(m.y-fy)<.01))continue;
+          const s=ss.find(s=>s.p===p&&fy>=s.y0&&fy<=s.y1);if(!s)continue;
+          const fn=p.n+':'+it.fontName;fonts.set(fn,p.pg.commonObjs.has(it.fontName)?p.pg.commonObjs.get(it.fontName):null);styles[fn]=tc.styles[it.fontName];
+          items.push({...it,fontName:fn,width:(it.width||0)*k,transform:[it.transform[0]*k,it.transform[1]*k,it.transform[2]*k,it.transform[3]*k,fx*W,s.dy+(fy-s.y0)*p.h0*k]})}}
+      return {items,styles}},
+    commonObjs:{has:n=>!!fonts.get(n),get:n=>fonts.get(n)}};
   return {src:part.src+'#solo'+part.from+'-'+part.to,n,pg,ratio:H/W,w0:W,h0:H}}
 // the solo's name, from the label printed left of its staff on the first score page
 async function soloName(part){
@@ -714,9 +724,9 @@ function analyze(p){
 /* bar lines need a sharper picture than the page analysis: render once more at twice the size */
 const barCache=new Map();
 function analyzeBars(p){
-  const k=p.src+'|'+p.n;if(barCache.has(k)){const c=barCache.get(k);c.then(r=>{p.bars=r},()=>{});return c}
+  const k=p.src+'|'+p.n;if(barCache.has(k))return Promise.all([analyze(p),barCache.get(k)]).then(([a,r])=>{p.ana=a;p.bars=r;p.printedNums=r.printedNums;p.numStyle=r.numStyle;return r});
   const pr=(async()=>{
-    const ana=p.ana||await analyze(p);
+    const ana=p.ana||await analyze(p);p.ana=ana;
     const scale=1400/p.w0,vp=p.pg.getViewport({scale});
     const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
     const ctx=c.getContext('2d',{willReadFrequently:true});
@@ -724,7 +734,7 @@ function analyzeBars(p){
     const im=ctx.getImageData(0,0,c.width,c.height),w=im.width,h=im.height,d=im.data,lum=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){const j=i*4;lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
     c.width=0;c.height=0;
-    const res=ana.staves.map(sv=>findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h}));
+    const res=[];for(const sv of ana.staves){res.push(findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h}));await idle()}
     {
       // real text in the PDF: the number over a long rest (plain digits, or music-font digits U+E080 to U+E089),
       // and measure numbers the page already prints, so ours can look like them and stay out of their way
@@ -736,16 +746,43 @@ function analyzeBars(p){
       for(const r of res){if(!r.starts||!r.starts.length)continue;const sh=r.sp*4;
         for(const it of items)if(/^\d{1,3}$/.test(it.s)&&it.y<=r.top&&it.y>=r.top-sh*1.3)printed.push({x:it.x+it.w/2,y:r.top,v:+it.s,start:Math.abs(it.x-r.starts[0])<.06,it})}
       if(printed.length){const it=printed[0].it;p.numStyle={size:it.size,italic:/italic|oblique/i.test(it.font),bold:/bold|black|heavy/i.test(it.font),sans:/sans|arial|helvetica/i.test(it.font+' '+it.fam)}}
-      p.printedNums=printed.map(q=>({x:q.x,y:q.y,v:q.v,start:q.start}));
+      p.printedNums=res.printedNums=printed.map(q=>({x:q.x,y:q.y,v:q.v,start:q.start}));res.numStyle=p.numStyle;
       const dig=str=>[...str].map(ch=>{const c=ch.codePointAt(0);return c>=48&&c<=57?c-48:c>=0xE080&&c<=0xE089?c-0xE080:null}).filter(d=>d!=null).join('');
       for(const r of res)for(const t of r.rests||[]){
         const its=items.filter(it=>{const cx=it.x+it.w/2;return cx>=t.x0-.01&&cx<=t.x1+.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5}).sort((a,b)=>a.x-b.x);
-        const n=parseInt(its.map(it=>dig(it.s)).join(''),10);if(n>=2&&n<1000)t.n=n}
+        const n=parseInt(its.map(it=>dig(it.s)).join(''),10);if(n>=2&&n<1000)t.n=n;
+        // words over a plain measure (a tempo mark, say) and no digits: what the picture took for a count was a letter
+        else if(!t.bar&&items.some(it=>it.x<t.x1+.01&&it.x+it.w>t.x0-.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5&&/[A-Za-z]/.test(it.s)))t.drop=true}
+      for(const r of res)if(r.rests)r.rests=r.rests.filter(t=>!t.drop);
     }
     return res;
   })();
   barCache.set(k,pr);pr.then(r=>{p.bars=r},()=>barCache.delete(k));return pr;
 }
+const idle=()=>new Promise(r=>setTimeout(r,0));
+/* the notes on each line, for the transposition helper only: found when it is turned on, one page at a time */
+const headCache=new Map();
+function analyzeHeads(p){
+  const k=p.src+'|'+p.n;if(headCache.has(k))return headCache.get(k).then(r=>{p.bars=r;return r});
+  const pr=(async()=>{
+    const res=await analyzeBars(p);if(res.some(r=>r&&r.heads))return res;
+    const scale=1400/p.w0,vp=p.pg.getViewport({scale});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    await p.pg.render({canvasContext:ctx,viewport:vp,background:'#ffffff'}).promise;
+    const im=ctx.getImageData(0,0,c.width,c.height),w=im.width,h=im.height,d=im.data,lum=new Uint8Array(w*h);
+    for(let i=0;i<w*h;i++){const j=i*4;lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
+    c.width=0;c.height=0;
+    for(const r of res){if(!r||!r.geo)continue;const g=r.geo;Object.assign(r,findHeads(lum,w,h,g.top,g.sp,g.left,g.right,g.bars));await idle()}
+    return res})();
+  headCache.set(k,pr);pr.then(r=>{p.bars=r},()=>headCache.delete(k));return pr}
+let headsBusy=null;
+function ensureHeads(){
+  const t=trOf();if(!t||!t.on||!R.pages.length||R.pages.every(q=>q.noHeads||q.bars&&q.bars.every(r=>!r||!r.geo||r.heads))||headsBusy===R.part)return;
+  const part=R.part;headsBusy=part;
+  // the page on screen first, then the rest
+  (async()=>{for(const q of [R.pages[R.cur],...R.pages.filter((_,i)=>i!==R.cur)]){if(R.part!==part)break;await analyzeHeads(q).catch(()=>{q.noHeads=true});if(R.part===part&&q===R.pages[R.cur])drawOverlays()}
+    if(headsBusy===part)headsBusy=null;if(R.part===part){drawOverlays();const fk=$('trFound');if(fk){const f=trFoundKey();fk.textContent='Found: '+(f==null?'none':ksText(f))}}})()}
 function analyzePixels(im){
   const w=im.width,h=im.height,d=im.data;
   const lum=new Uint8Array(w*h),dark=new Uint8Array(w*h),rowInk=new Uint32Array(h),rowAny=new Uint32Array(h),rowMin=new Int32Array(h),rowMax=new Int32Array(h);
@@ -914,14 +951,20 @@ function findBars(lum,w,h,sv){
   const outside=(a,b,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){t++;for(let x=a-1;x<=b+1;x++)if(dk(x,y)){n++;break}}return t&&n/t>.6};
   // a stem has a notehead at one end, right against it; a bar line has space on both sides
   const fill=(x0,x1,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++)for(let x=Math.round(x0);x<=Math.round(x1);x++){t++;if(dk(x,y))n++}return t?n/t:0};
-  const head=g=>{for(let y0=top+1;y0<=bot-sp*.8;y0+=sp*.25){const y1=y0+sp*.8;if(fill(g.a-sp*1.2,g.a-1,y0,y1)>.5||fill(g.b+1,g.b+sp*1.2,y0,y1)>.5)return true}return false};
+  // (touching it: a note just before a bar line, with a gap, doesn't make the bar line a stem)
+  // (also just above or below the staff, where a stem from a low or high note ends)
+  const head=g=>{for(let y0=top-sp*1.1;y0<=bot+sp*.3;y0+=sp*.25){const y1=y0+sp*.8;if(fill(g.a-sp*1.2,g.a-1,y0,y1)>.5&&fill(g.a-sp*.3,g.a-1,y0,y1)>.5||fill(g.b+1,g.b+sp*1.2,y0,y1)>.5&&fill(g.b+1,g.b+sp*.3,y0,y1)>.5)return true}return false};
   const bracket=g=>{let y=top-1,x=g.b;for(;y>top-sp*8;y--){if(dk(x,y))continue;if(dk(x-1,y))x--;else if(dk(x+1,y))x++;else if(dk(x-2,y))x-=2;else if(dk(x+2,y))x+=2;else break}
     if(top-y<sp*1.5)return false;
     // the bracket's line is thin, where a beam (which stems also run up to) is thick
     const thin=(xx,yy)=>{let t=0;for(let k=-Math.ceil(sp*.6);k<=Math.ceil(sp*.6);k++)if(dk(xx,yy+k))t++;return t<=Math.max(2,sp*.3)};
     for(const yy of [y+1,y+2,y+3]){let r=0,l=0;while(dk(x+r+1,yy)&&r<sp*4)r++;while(dk(x-l-1,yy)&&l<sp*4)l--;
       if(r>=sp*2&&thin(x+Math.round(sp*1.5),yy)||-l>=sp*2&&thin(x-Math.round(sp*1.5),yy))return true}return false};
-  const bars=groups.filter(g=>g.b-g.a<=sp*1.6&&g.a>left+sp*1.2&&(!outside(g.a,g.b,top-sp*.9,top-sp*.35)||bracket(g))&&!outside(g.a,g.b,bot+sp*.35,bot+sp*.9)&&!(g.b-g.a<sp*.4&&head(g)));
+  const isBar=g=>g.b-g.a<=sp*1.6&&g.a>left+sp*1.2&&(!outside(g.a,g.b,top-sp*.9,top-sp*.35)||bracket(g))&&!outside(g.a,g.b,bot+sp*.35,bot+sp*.9)&&!(g.b-g.a<sp*.4&&head(g));
+  // a note's stem just before a bar line joins its group: then try the group's pieces one by one
+  const bars=[];for(const g of groups){if(isBar(g)){bars.push(g);continue}
+    const parts=[];for(let x=g.a;x<=g.b;x++)if(cols[x-left]){const q=parts.at(-1);if(q&&x-q.b<=1)q.b=x;else parts.push({a:x,b:x})}
+    if(parts.length>1){const ok=parts.filter(isBar);if(ok.length)bars.push({a:ok[0].a,b:ok.at(-1).b})}}
   // a line ends on a bar line, maybe followed by a warning clef, key or time signature
   const ends=bars.length>0&&bars.at(-1).b>=right-Math.max(2,sp*5);
   const sx=[left+sp*.2,...(ends?bars.slice(0,-1):bars).map(g=>g.b+1)];
@@ -938,10 +981,9 @@ function findBars(lum,w,h,sv){
     const num=readNumber(dk,x0,x1,top,sp);
     // without a rest bar, only trust a number over a measure that is empty apart from a small rest sign in the middle
     let busy=0;if(!hbar&&num){const cx=(x0+x1)/2;for(let y=Math.round(top+sp*.2);y<=Math.round(bot-sp*.2);y++){const off=((y-top)/sp)%1;if(off<.25||off>.75)continue;for(let x=Math.round(x0+sp*.3);x<x1-sp*.3;x++)if(Math.abs(x-cx)>sp*1.6&&dk(x,y))busy++}}
-    if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0})});
+    if(hbar||num&&num.n>=2&&busy<sp*.5)rests.push({x0:(hbar?ra:x0)/w,x1:(hbar?rb:x1)/w,n:num&&num.n>=2?num.n:0,bar:hbar})});
   const pn=readLineNum(dk,left,top,bot,sp);
-  const hd=findHeads(lum,w,h,top,sp,left,right,bars);
-  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn,heads:hd.heads,ks:hd.ks,kc:hd.kc,accs:hd.accs};
+  return {starts:sx.map(x=>x/w),ends,sp:sp/h,top:top/h,right:right/w,rests,printed:pn,geo:{top,sp,left,right,bars:bars.map(g=>({a:g.a,b:g.b}))}};
 }
 /* noteheads on one staff, for the transposition helper: dark ovals a space tall sitting on a line or in a space,
    with room above or below (so letters and time signatures don't count). k = half spaces down from the top line. */
@@ -1204,8 +1246,8 @@ function drawOverlays(){
       L.forEach((b,i)=>{if(b.page!==p.n||!b.shown&&!b.fixed)return;
         const fs=ns?ns.size:ph?ph*b.sp*p.ratio/.7:b.sp*p.ratio*1.9,ff=ns&&ns.sans?'font-family:Helvetica,Arial,sans-serif;':'',fst=(ns&&ns.italic?'font-style:italic;':'')+(ns&&ns.bold?'font-weight:700;':'');
         h+=`<div class="mnum${b.fixed?' fixed':''}${b.first?' first':''}" data-mn="${i}" style="left:${b.x*100}%;top:${(b.y-b.sp*.5)*100}%;font-size:calc(var(--w) * ${fs.toFixed(4)});${ff}${fst}">${b.label}</div>`})}
-    else{const part=R.part;R.barItems=null;Promise.all(R.pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages.every(q=>q.bars))drawOverlays()},()=>{})}}
-  h=trSvg(p)+h;trApply();
+    else{const part=R.part,pages=R.pages;R.barItems=null;if(R.barsWait!==pages){R.barsWait=pages;Promise.all(pages.map(q=>analyzeBars(q))).then(()=>{if(R.part===part&&R.pages===pages&&barList())drawOverlays()},()=>{})}}}
+  h=trSvg(p)+h;trApply();ensureHeads();
   ovEl.innerHTML=h;
 }
 /* measure numbers for the whole part, from the bar lines found on each page, with the player's fixes */
@@ -1215,16 +1257,17 @@ function barListFor(pages,mk){
   const fx=(mk&&mk.bars)||{},add=fx.add||[],del=fx.del||[],set=fx.set||[],rest=fx.rest||[];
   // first pass: the measures on each line of music, with how many bars each one counts for
   const lines=[];let cont=false;
-  for(const p of pages)p.ana.staves.forEach((s0,si)=>{const sv={...s0,...p.bars[si]};
+  // in a score, the staves of one system share their measures: number its top staff only
+  for(const p of pages)p.ana.staves.forEach((s0,si)=>{if(si>0&&s0.sys!=null&&p.ana.staves[si-1].sys===s0.sys)return;const sv={...s0,...p.bars[si]};
     if(!sv.starts||!sv.starts.length&&!add.length)return;
     const sh=sv.bot-sv.top,on=a=>a.page===p.n&&a.y>=sv.top-sh*.7&&a.y<=sv.bot+sh*.7,near=(a,x)=>on(a)&&Math.abs(a.x-x)<.015;
+    const pt=(p.printedNums||[]).find(q=>q.start&&Math.abs(q.y-sv.top)<.01);if(pt)cont=false;
     const cont0=cont;let xs=(cont?sv.starts.slice(1):sv.starts.slice()).filter(x=>!del.some(d=>near(d,x)));
     for(const a of add)if(on(a))xs.push(a.x);
     xs.sort((a,b)=>a-b);
     const ms=xs.map((x,i)=>{const nx=xs[i+1]??1,rr=(sv.rests||[]).find(t=>t.x0>=x-1e-6&&t.x0<nx),ro=rest.find(t=>near(t,x));
       return {x,o:set.find(t=>near(t,x)),len:ro?ro.n:rr&&rr.n?rr.n:1,unknown:!ro&&rr&&!rr.n,rest:!!(rr||ro),fixed:!!ro||add.some(a=>near(a,x)),
         shown:!(x===sv.starts[0]&&sv.printed)&&!(p.printedNums||[]).some(q=>Math.abs(q.y-sv.top)<.01&&Math.abs(q.x-x)<.05)}});
-    const pt=!cont0?(p.printedNums||[]).find(q=>q.start&&Math.abs(q.y-sv.top)<.01):null;
     // a number printed at the start of the line: from the PDF's text, or read from the picture
     const pr=cont0||!ms.length||ms[0].x!==sv.starts[0]?null:pt?{n:pt.v,text:true}:sv.printed?{n:sv.printed.n}:null;
     lines.push({p,sv,ms,pr,count:ms.reduce((a,m)=>a+m.len,0)});
@@ -1236,6 +1279,9 @@ function barListFor(pages,mk){
   lines.forEach((L,k)=>{
     if(L.pr&&!L.ms[0].o){const nx=lines[k+1]&&lines[k+1].pr;
       if(L.pr.text||L.pr.n===n||nx&&nx.n-L.pr.n===L.count&&L.pr.n>=1)n=L.pr.n}
+    // a short piece after the line's last bar line that the next line's printed number says isn't a measure: a key or clef change before the turn
+    {const nx=lines[k+1]&&lines[k+1].pr,lm=L.ms.at(-1);
+      if(nx&&nx.text&&L.ms.length>1&&lm.len===1&&!lm.o&&!lm.fixed&&nx.n===n+L.count-1&&((L.sv.right??.97)-lm.x)/L.p.ratio<L.sv.sp*7){L.ms.pop();L.count--}}
     L.ms.forEach((m,mi)=>{if(m.o)n=m.o.n;
       out.push({page:L.p.n,x:m.x,x1:(L.ms[mi+1]||{}).x??L.sv.right??.97,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
         label:m.len>1?`${n}–${n+m.len-1}`:m.unknown?`${n}–?`:`${n}`,fixed:!!m.o||m.fixed});
@@ -1585,7 +1631,7 @@ function transposeMenu(){
   <label>Move the notes</label><div class="row">${ch('up',true,'Up')}${ch('up',false,'Down')}</div>
   <div class="row" style="margin-top:6px">${INTS.map(([n,l])=>ch('n',n,l)).join('')}</div>
   <p class="meta" style="margin:6px 0 0">B♭ trumpet part for a C instrument: down a whole step. Concert pitch music for B♭ trumpet: up a whole step.</p>
-  <label>Key printed on the page</label><div class="row">${ch('key','auto','Found: '+(found==null?'none yet':ksText(found)))}</div>
+  <label>Key printed on the page</label><div class="row">${ch('key','auto','<span id="trFound">Found: '+(found==null?'none yet':ksText(found))+'</span>')}</div>
   <div class="row" style="margin-top:6px">${[-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7].map(f=>ch('key',f,f?ksText(f):'None')).join('')}</div>
   <p class="meta" style="margin:6px 0 0">New key: <b>${KEYS[P.to+7]} (${ksText(P.to)})</b></p>
   <label>Show</label><div class="row">${tg('notes','Red notes')}${tg('names','Letter names under the line')}${tg('newKey','New key at each line')}${tg('fade','Fade the printed music')}</div>
