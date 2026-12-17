@@ -106,6 +106,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #reader.chromeoff #tz{display:none}
 #reader,#reader *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #parts button.on{background:var(--brass);color:#2b0a12;border-color:var(--brass)}
+#loupe{position:fixed;z-index:30;width:150px;height:150px;border-radius:50%;border:3px solid #1f5fbf;box-shadow:0 6px 18px #0006;pointer-events:none;background:var(--pbg,#fff);display:none}
 #hint{position:absolute;left:0;right:0;bottom:0;z-index:4;background:rgba(31,95,191,.94);color:#fff;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font-size:14px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:center;box-shadow:0 -2px 8px #0004}
 #hint #hintText{flex:0 1 auto;text-align:center}
 #hint button{background:#fff;color:#1f5fbf;border:0;border-radius:8px;padding:4px 10px;font-weight:700;min-height:36px;flex:none}
@@ -190,6 +191,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
     <button id="bPrev" aria-label="Next page preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="11" rx="1"/><path d="M5 18h14M5 21h9"/></svg>Preview</button>
     <button id="bLook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Settings</button>
   </div>
+  <canvas id="loupe"></canvas>
   <div id="hint" class="hidden"><span id="hintText"></span><button id="hintBtn" class="hidden"></button><button id="hintX">Cancel</button></div>
   <button id="back" class="hidden">↩ Back</button>
   <div id="bhint">Double tap the music to show or hide the menu</div>
@@ -206,7 +208,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=8, APP_DATE='2026-12-16';
+const APP_VERSION=9, APP_DATE='2026-12-17';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -1147,6 +1149,62 @@ sc.addEventListener('touchcancel',()=>{if(pinch){pgEl.style.transform='';pinch=n
 document.addEventListener('gesturestart',e=>e.preventDefault());
 sc.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const f=frac();setZoom(R.zoom*(e.deltaY<0?1.1:.9));R.vt++;showPage(R.cur,f)},{passive:false});
 
+/* magnifier: while a finger drags or aims, show what is under it, bigger, above the finger */
+const loupe=$('loupe'),LPX=150,LZ=2.2;
+function loupeShow(px,py,fx,fy){
+  // px,py: the spot to magnify (screen px). fx,fy: where the finger is, so the loupe sits clear of it.
+  const can=pgc.firstChild;if(!can||!can.getContext)return;
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  if(loupe.width!==LPX*dpr||loupe.height!==LPX*dpr){loupe.width=LPX*dpr;loupe.height=LPX*dpr}
+  const x=loupe.getContext('2d'),cr=can.getBoundingClientRect(),k=can.width/cr.width,half=LPX/2/LZ;
+  x.setTransform(1,0,0,1,0,0);x.fillStyle=getComputedStyle(reader).getPropertyValue('--pbg')||'#fff';x.fillRect(0,0,loupe.width,loupe.height);
+  x.setTransform(dpr*LZ,0,0,dpr*LZ,dpr*(LPX/2-px*LZ),dpr*(LPX/2-py*LZ));// screen px -> loupe
+  x.imageSmoothingQuality='high';
+  x.drawImage(can,(px-half-cr.left)*k,(py-half-cr.top)*k,2*half*k,2*half*k,px-half,py-half,2*half,2*half);
+  // the marks on top of the music (notes, accidentals, jumps, numbers), as they sit right now
+  for(const el of ovEl.children){
+    const r=el.getBoundingClientRect();if(r.right<px-half||r.left>px+half||r.bottom<py-half||r.top>py+half||!r.width)continue;
+    const cs=getComputedStyle(el);if(cs.display==='none')continue;
+    x.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;x.textAlign='center';x.textBaseline='middle';
+    const t=el.textContent,cx=r.left+r.width/2,cy=r.top+r.height/2;
+    const bg=cs.backgroundColor;
+    if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent'){x.fillStyle=bg;x.beginPath();const rad=el.matches('.note')?4:r.height/2;x.roundRect?x.roundRect(r.left,r.top,r.width,r.height,rad):x.rect(r.left,r.top,r.width,r.height);x.fill()}
+    x.fillStyle=cs.color;
+    if(el.matches('.note')){x.textAlign='left';t.split('\n').forEach((ln,i,a)=>x.fillText(ln,r.left+parseFloat(cs.paddingLeft),cy+(i-(a.length-1)/2)*parseFloat(cs.fontSize)*1.2))}
+    else x.fillText(t,cx,cy);
+  }
+  // crosshair on the exact spot
+  x.setTransform(dpr,0,0,dpr,0,0);x.strokeStyle='#e0332b';x.lineWidth=1.5;x.beginPath();
+  x.moveTo(LPX/2-12,LPX/2);x.lineTo(LPX/2-4,LPX/2);x.moveTo(LPX/2+4,LPX/2);x.lineTo(LPX/2+12,LPX/2);
+  x.moveTo(LPX/2,LPX/2-12);x.lineTo(LPX/2,LPX/2-4);x.moveTo(LPX/2,LPX/2+4);x.lineTo(LPX/2,LPX/2+12);x.stroke();
+  // above the finger; beside it near the top of the screen
+  let lx=fx-LPX/2,ly=fy-LPX-50;
+  if(ly<8){ly=Math.max(8,fy-LPX/2);lx=fx<innerWidth/2?fx+50:fx-50-LPX}
+  lx=clamp(lx,6,innerWidth-LPX-6);
+  loupe.style.left=lx+'px';loupe.style.top=ly+'px';loupe.style.display='block';
+}
+function loupeHide(){loupe.style.display='none'}
+function elCentre(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
+
+/* aiming: in a placing mode, rest a finger on the music for a moment and the magnifier shows; slide to the spot and let go to place */
+let aim=null;
+sc.addEventListener('pointerdown',e=>{
+  aim=null;
+  if(R.mode==='read'||!e.isPrimary||!e.target.closest('#pg')||e.target.closest('[data-note],[data-jf],[data-jt]'))return;
+  const a={x:e.clientX,y:e.clientY,on:false,id:e.pointerId};aim=a;
+  a.tm=setTimeout(()=>{if(aim!==a)return;a.on=true;sw=null;loupeShow(a.x,a.y,a.x,a.y)},220);
+},true);
+addEventListener('pointermove',e=>{const a=aim;if(!a||e.pointerId!==a.id)return;
+  if(!a.on){if(Math.hypot(e.clientX-a.x,e.clientY-a.y)>10){clearTimeout(a.tm);aim=null}return}
+  a.x=e.clientX;a.y=e.clientY;loupeShow(a.x,a.y,a.x,a.y)},true);
+addEventListener('pointerup',e=>{const a=aim;if(!a||e.pointerId!==a.id)return;aim=null;clearTimeout(a.tm);
+  if(!a.on)return;loupeHide();suppressClick=Date.now()+450;
+  const r=pgEl.getBoundingClientRect(),inPg=a.x>=r.left&&a.x<=r.right&&a.y>=r.top&&a.y<=r.bottom;
+  placeAt({clientX:a.x,clientY:a.y,target:inPg?pgEl:sc})},true);
+addEventListener('pointercancel',()=>{if(aim){clearTimeout(aim.tm);aim=null;loupeHide()}},true);
+sc.addEventListener('touchstart',e=>{if(e.touches.length>1&&aim){clearTimeout(aim.tm);aim=null;loupeHide()}},{passive:true});
+sc.addEventListener('touchmove',e=>{if(aim&&aim.on)e.preventDefault()},{passive:false});
+
 /* taps */
 let downAt=null;
 sc.addEventListener('pointerdown',e=>{downAt={x:e.clientX,y:e.clientY}},true);
@@ -1161,6 +1219,9 @@ sc.addEventListener('click',e=>{
     if(!j.to)return;R.back={cur:R.cur,top:sc.scrollTop,left:sc.scrollLeft};gotoPos(j.to);$('back').classList.remove('hidden');$('back').textContent='↩ Back to '+j.label;return}
   if(jt){const j=m.jumps.find(x=>x.id===jt.dataset.jt);if(R.mode!=='read'&&j)return delJump(j);if(R.back)return goBack();return}
   if(nt)return;
+  placeAt(e);
+});
+function placeAt(e){
   const pos=posIn(e);
   if(R.mode==='acc'){if(!pos)return;const m=marks(true);const sz=.035;m.notes.push({id:uid(),kind:'acc',page:pos.page,x:pos.x,y:pos.y,text:R.accSym||'♯',color:ACOLS[0],size:sz});mark('marks',pk());setMode('read');drawOverlays();return}
   if(R.mode==='barAdd'){if(!pos)return;const f=barFix();f.add.push({page:pos.page,x:pos.x,y:pos.y});mark('marks',pk());setMode('read');drawOverlays();toast('Bar line added');return}
@@ -1177,7 +1238,7 @@ sc.addEventListener('click',e=>{
   if(Date.now()-edgeTap<400){lastTap=null;return}
   if(st.prefs.menuTap==='single'){reader.classList.toggle('chromeoff');return}
   dblTap(e);
-});
+}
 const TZ=.18;let lastTap=null,edgeTap=0;
 function dblTap(e){
   const now=Date.now(),l=lastTap;
@@ -1194,7 +1255,7 @@ sc.addEventListener('pointerdown',e=>{
   if(!mn){const id=el.dataset.jf||el.dataset.jt;j=marks().jumps.find(x=>x.id===id);if(!j)return;pt=el.dataset.jf?j.from:j.to;ox=pt.x;oy=pt.y}
   const pr=ovEl.getBoundingClientRect();
   const tm=setTimeout(()=>{held=true;sw=null;el.classList.add('lift');if(navigator.vibrate)navigator.vibrate(10)},450);
-  const stop=ev=>{clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true);el.classList.remove('lift');
+  const stop=ev=>{clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true);el.classList.remove('lift');loupeHide();
     if(!held)return;suppressClick=Date.now()+500;
     if(drag){mark('marks',pk());drawOverlays()}
     else if(ev.type==='pointerup'){if(mn){const b=(R.barItems||[])[+el.dataset.mn];if(b)barMenu(b)}else jumpMenu(j)}};
@@ -1202,7 +1263,7 @@ sc.addEventListener('pointerdown',e=>{
     if(!held){if(Math.hypot(dx,dy)>10){clearTimeout(tm);removeEventListener('pointermove',mv,true);removeEventListener('pointerup',stop,true);removeEventListener('pointercancel',stop,true)}return}
     ev.preventDefault();if(mn)return;
     if(!drag&&Math.hypot(dx,dy)>6)drag=true;
-    if(drag){pt.x=clamp(ox+dx/pr.width,0,1);pt.y=clamp(oy+dy/pr.height,0,1);el.style.left=pt.x*100+'%';el.style.top=pt.y*100+'%'}};
+    if(drag){pt.x=clamp(ox+dx/pr.width,0,1);pt.y=clamp(oy+dy/pr.height,0,1);el.style.left=pt.x*100+'%';el.style.top=pt.y*100+'%';const [cx,cy]=elCentre(el);loupeShow(cx,cy,ev.clientX,ev.clientY)}};
   addEventListener('pointermove',mv,{capture:true,passive:false});addEventListener('pointerup',stop,true);addEventListener('pointercancel',stop,true);
 });
 function jumpMenu(j){
@@ -1222,8 +1283,10 @@ sc.addEventListener('pointerdown',e=>{
   const m=marks(true);const n=m.notes.find(x=>x.id===el.dataset.note);if(!n)return;
   e.stopPropagation();const sx=e.clientX,sy=e.clientY;let drag=false;el.setPointerCapture(e.pointerId);
   const pr=ovEl.getBoundingClientRect();const ox=n.x,oy=n.y;
-  const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;if(!drag&&Math.hypot(dx,dy)>12)drag=true;if(drag){n.x=clamp(ox+dx/pr.width,0,.97);n.y=clamp(oy+dy/pr.height,0,.98);el.style.left=n.x*100+'%';el.style.top=n.y*100+'%'}};
-  const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);suppressClick=Date.now()+350;if(drag){mark('marks',pk())}else editNote(n,false)};
+  const mv=ev=>{const dx=ev.clientX-sx,dy=ev.clientY-sy;if(!drag&&Math.hypot(dx,dy)>12)drag=true;if(drag){n.x=clamp(ox+dx/pr.width,0,.97);n.y=clamp(oy+dy/pr.height,0,.98);el.style.left=n.x*100+'%';el.style.top=n.y*100+'%';
+    // accidentals: magnify around the sign; notes: around the note's left edge, where it points
+    const r=el.getBoundingClientRect();if(n.kind==='acc'){const [cx,cy]=elCentre(el);loupeShow(cx,cy,ev.clientX,ev.clientY)}else loupeShow(r.left,r.top+r.height/2,ev.clientX,ev.clientY)}};
+  const up=()=>{loupeHide();el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);suppressClick=Date.now()+350;if(drag){mark('marks',pk())}else editNote(n,false)};
   el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 });
 
