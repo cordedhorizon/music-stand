@@ -13,7 +13,7 @@ A phone-first sheet music reader for playing gigs. It is an offline web app (PWA
 ## Files
 
 - `index.html`: the whole app (HTML, CSS and one `<script type="module">`), about 1000 lines.
-- `sw.js`: service worker. Cache name `music-stand-v2`. Page navigations are network first (so `index.html` updates on next open with signal); everything else is cache first. Bump the cache name only when `lib/`, icons or the manifest change.
+- `sw.js`: service worker. Cache name `music-stand-v2`. Opening the app is network first (so `index.html` updates on next open with signal), but after 3 seconds on a weak signal the saved copy opens and the new one is saved for next time; everything else is cache first. Bump the cache name only when `lib/`, icons or the manifest change.
 - `lib/pdf.min.js`, `lib/pdf.worker.min.js`: pdf.js 4.10.38 legacy build, loaded with `import()`.
 - `manifest.webmanifest`, `icon-*.png`, `.nojekyll`.
 
@@ -51,7 +51,7 @@ Pinch zoom, two-finger reset, swipe down to close sheets, and hold-to-drag in th
 - Syntax: pull the module script out of `index.html` into a `.mjs` file and run `node --check`.
 - jsdom: load `index.html` with the module tag swapped for a plain script, `runScripts: 'dangerously'`, stub `IntersectionObserver` and `scrollTo`, then restore a backup JSON (fake songs pointing at page ranges) to drive the set list editor, drag, settings and sheets. jsdom has no layout, so stub `getBoundingClientRect` and `offsetHeight` on rows.
 - Staff finding: render pages with pdf.js in Node plus `@napi-rs/canvas` and run `analyzePixels` on the pixels. Use the owner's PDFs only locally, never in the repo.
-- Browser: a phone-sized window (about 500 x 860) on a `beta/` copy. The `beta/` copy is `index.html` without the `serviceWorker.register` line, plus `lib/` and the manifest, so it never touches the live app's cache. Add only `beta/` when committing a test copy.
+- Browser: a phone-sized window (about 500 x 860) on a `beta/` copy. The `beta/` copy is `index.html`, `lib/`, the manifest and its own `sw.js` with its own cache name (`music-stand-beta-v1`), so it opens with no signal and never touches the live app's cache. Each service worker deletes only its own old caches. Add only `beta/` when committing a test copy.
 
 ## History
 
