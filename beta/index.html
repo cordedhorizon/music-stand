@@ -110,6 +110,7 @@ input.name{width:100%;font-size:20px;font-weight:700;border:1px solid var(--line
 #loupe{position:fixed;z-index:30;width:150px;height:150px;border-radius:50%;border:3px solid #1f5fbf;box-shadow:0 6px 18px #0006;pointer-events:none;background:var(--pbg,#fff);display:none}
 #undo{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:4;background:#222;color:#fff;border:2px solid #fff;border-radius:999px;padding:10px 18px;font-weight:700;box-shadow:0 2px 8px #0006;min-height:48px}
 #reader.placing #undo{display:none}
+#reader.aiming #ov [data-note]{pointer-events:none}
 #npad{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 52px);z-index:4;display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:6px}
 #npad button{border:0;border-radius:14px;background:rgba(31,95,191,.94);color:#fff;font-size:26px;font-weight:700;box-shadow:0 2px 8px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
 #npad button:active{background:#0d3d85}
@@ -151,6 +152,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 .list input[type=checkbox]{width:22px;height:22px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);z-index:60;background:#222;color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;max-width:90vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
 #toast.show{opacity:1}
+#nosave{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:61;width:min(92vw,460px);background:#8a1c1c;color:#fff;border:2px solid #fff;border-radius:14px;padding:10px 14px;font:inherit;font-size:14px;line-height:1.35;text-align:left;box-shadow:0 4px 14px #0006}
 .empty{color:var(--soft);padding:12px 0}
 .settings label{display:block;font-weight:700;margin:14px 0 6px}
 .settings label:first-child{margin-top:0}
@@ -211,6 +213,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 
 <div id="veil" class="hidden"></div>
 <div id="sheet" class="hidden" role="dialog" aria-modal="true"></div>
+<button id="nosave" class="hidden" role="alert">Not saved: this phone is out of room. Save a backup in Settings before you close the app. <b>OK</b></button>
 <div id="toast" role="status"></div>
 <input type="file" id="file" accept="application/pdf,.pdf" class="hidden" multiple>
 <input type="file" id="bfile" accept="application/json,.json" class="hidden">
@@ -218,7 +221,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=11, APP_DATE='2026-12-21';
+const APP_VERSION=12, APP_DATE='2026-12-21';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -235,9 +238,13 @@ const LS='musicstand.v1';
 let st;
 try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){st=null}
 st = Object.assign({prefs:{ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0},marks:{},sets:{},lib:{},saved:{},pending:{}}, st||{});
-st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'swipe',trim:false,menuTap:'double',bars:false}, st.prefs);
+st.prefs = Object.assign({ink:0,bg:0,turn:'page',notes:true,zoom:{},part:{},t:0,nav:'swipe',trim:false,menuTap:'double',bars:false,autoHide:0,lock:false}, st.prefs);
 if(!st.prefs.navV){st.prefs.navV=2;st.prefs.nav='swipe'}
-function persist(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
+let saveFailed=false;
+function persist(quiet){let ok=true;try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){ok=false}
+  if(ok===saveFailed){saveFailed=!ok;setSync()}
+  // zoom and the like are saved while playing: those don't put a warning over the music
+  if(ok)$('nosave').classList.add('hidden');else if(!quiet)$('nosave').classList.remove('hidden')}
 
 /* ---------- toast & sheet ---------- */
 let toastT;
@@ -262,6 +269,7 @@ function sheet(html,onClose){const s=$('sheet'),v=$('veil'),was=!s.classList.con
 let sheetClose=null;
 function closeSheet(){const f=sheetClose;sheetClose=null;$('sheet').classList.add('hidden');$('veil').classList.add('hidden');$('sheet').innerHTML='';if(f)f();if(!$('reader').classList.contains('hidden'))$('reader').focus({preventScroll:true})}
 $('veil').onclick=closeSheet;
+$('nosave').onclick=e=>{e.stopPropagation();$('nosave').classList.add('hidden')};
 
 /* ---------- library model ---------- */
 function allSongs(){
@@ -280,13 +288,13 @@ function getSets(){
 function getSet(id){return getSets().find(s=>s.id===id)}
 
 /* ---------- saving (all on this phone) ---------- */
-function mark(kind,id){const o=kind==='prefs'?st.prefs:st[kind][id];if(kind==='marks')undoNote(id);if(o)o.t=Date.now();persist()}
+function mark(kind,id){const o=kind==='prefs'?st.prefs:st[kind][id];if(kind==='marks')undoNote(id);if(o)o.t=Date.now();persist(kind==='prefs')}
 /* undo: remember each part's marks as last saved; every change saved after that can be taken back */
 const undoBase={},undoStack=[];let undoT=0,undoing=false;
 function marksJSON(id){const o=st.marks[id];return o?JSON.stringify(Object.assign({},o,{t:0})):'null'}
 function undoReset(id){undoBase[id]=marksJSON(id);undoStack.length=0;undoHide()}
 function undoNote(id){if(undoing)return;const now=marksJSON(id),prev=undoBase[id];undoBase[id]=now;
-  if(prev==null||prev===now||id!==pk())return;undoStack.push({id,prev});if(undoStack.length>30)undoStack.shift();undoShow()}
+  if(prev==null||prev===now||!R.part||id!==pk())return;undoStack.push({id,prev});if(undoStack.length>30)undoStack.shift();undoShow()}
 function undoShow(){const b=document.getElementById('undo');if(!b)return;b.classList.remove('hidden');clearTimeout(undoT);undoT=setTimeout(undoHide,6000)}
 function undoHide(){const b=document.getElementById('undo');if(b)b.classList.add('hidden')}
 function undo(){const u=undoStack.pop();if(!u||u.id!==pk()){undoHide();return}
@@ -295,7 +303,7 @@ function undo(){const u=undoStack.pop();if(!u||u.id!==pk()){undoHide();return}
   undoing=true;mark('marks',u.id);undoing=false;undoBase[u.id]=marksJSON(u.id);
   drawOverlays();if(JSON.stringify((st.marks[u.id]||{}).pv||{})!==pvWas){drawChrome();relayout()}
   toast('Undone');if(undoStack.length)undoShow();else undoHide()}
-function setSync(){$('sync').textContent='Everything is kept on this phone and works with no signal.'}
+function setSync(){$('sync').textContent=saveFailed?'Your latest changes aren\u2019t saved: this phone is out of room for them. Save a backup in Settings before you close the app.':'Everything is kept on this phone and works with no signal.'}
 function refresh(kind){
   if(!$('reader').classList.contains('hidden')){ if(kind==='marks')drawOverlays(); if(kind==='prefs')applyLook(); }
   renderLib();
@@ -485,6 +493,71 @@ function addSolos(list,info){
       const lb=(pp.find(x=>x.kind==='score'&&x.label)||{}).label;sg.parts.splice(sg.parts.indexOf(p)+1,0,{id:p.id+'-solo',name:(lb||'Solo')+' (solo)',from:p.from,to:p.to,solo:true,of:p.id})}}}
   return list}
 
+/* put a PDF's songs in the library. When the same PDF was added before (maybe split differently), songs and parts keep
+   their ids, so their notes stay with them; notes on pages that now belong to another song move there; set lists follow. */
+async function placeSongs(src,h,group,list,addToSet){
+  const old=Object.values(st.lib).filter(s=>s.parts.some(p=>p.src===src)).map(s=>structuredClone(s));
+  const real=s=>s.parts.filter(p=>!p.solo),start=s=>Math.min(...real(s).map(p=>p.from)),covers=(s,n)=>real(s).some(p=>n>=p.from&&n<=p.to);
+  // which old song each new one is: same title and first page, then same title, then same first page
+  const pairs=[];list.forEach((s,j)=>old.forEach(o=>{const v=(normTitle(o.title)===normTitle(s.title)?4:0)+(start(o)===start(s)?2:0);if(v)pairs.push({j,o,v:v+(o.deleted?0:1)})}));
+  pairs.sort((a,b)=>b.v-a.v);const was={},used=new Set();
+  for(const p of pairs)if(!was[p.j]&&!used.has(p.o.id)){was[p.j]=p.o;used.add(p.o.id)}
+  const taken=new Set(old.map(o=>o.id));let k=0;
+  const songs=list.map((s,j)=>{const o=was[j];let id=o&&o.id;if(!id){do id=safeId(h+'-'+k++);while(taken.has(id))}
+    const parts=s.parts.map(p=>({...p,src})),ren={},free=o?o.parts.slice():[],ids=new Set();
+    const pick=t=>parts.forEach(p=>{if(ren[p.id])return;const i=free.findIndex(q=>!!q.solo===!!p.solo&&t(q,p));if(i>=0){ren[p.id]=free[i].id;ids.add(free[i].id);free.splice(i,1)}});
+    pick((q,p)=>q.name===p.name&&q.from===p.from);pick((q,p)=>q.name===p.name);pick((q,p)=>q.from===p.from);
+    for(const p of parts)if(!ren[p.id]){let n=p.id;while(ids.has(n))n+='x';ren[p.id]=n;ids.add(n)}
+    for(const p of parts){p.id=ren[p.id];if(p.of)p.of=ren[p.of]||p.of}
+    // a solo part the player made from a score stays, if the score's pages are the same
+    for(const q of free)if(q.solo&&!parts.some(p=>p.solo&&p.of===q.of)){const i=parts.findIndex(p=>p.id===q.of&&p.from===q.from&&p.to===q.to);if(i>=0)parts.splice(i+1,0,q)}
+    return {id,coll:'mine',group,order:j,title:s.title,parts}});
+  if(old.length)await moveMarks(old,songs);
+  for(const o of old)if(!songs.some(s=>s.id===o.id)&&!o.deleted){st.lib[o.id].deleted=true;mark('lib',o.id)}
+  for(const s of songs){st.lib[s.id]=s;mark('lib',s.id)}
+  if(old.length)for(const set of getSets()){
+    const have=new Set(set.entries.map(e=>e.s)),out=[],seen=new Set();
+    const put=(id,e)=>{if(!seen.has(id)){seen.add(id);out.push({s:id,off:!!(e&&e.off),offParts:[]})}};
+    for(const e of set.entries){const o=old.find(q=>q.id===e.s);if(!o){out.push(e);continue}
+      const now=songs.find(s=>s.id===e.s);
+      // the songs this one was split into go right after it; one that was joined to another gives way to that one
+      const next=songs.filter(s=>s!==now&&!have.has(s.id)&&covers(o,start(s)));
+      if(now){if(!seen.has(now.id)){seen.add(now.id);const off=(e.offParts||[]).filter(id=>now.parts.some(p=>p.id===id));out.push({...e,offParts:off.length<now.parts.length?off:[]})}}
+      else if(!next.length){const into=songs.find(s=>covers(s,start(o)));if(into&&!have.has(into.id))put(into.id,e)}
+      if(!o.deleted)for(const s of next)put(s.id,e)}
+    // pages that weren't in any song before: into this PDF's own set list, in order
+    if(addToSet&&set.id==='set-'+h)songs.forEach((s,j)=>{if(seen.has(s.id)||old.some(o=>o.id===s.id||covers(o,start(s))))return;
+      const at=j?out.findIndex(e=>e.s===songs[j-1].id):-1;seen.add(s.id);out.splice(j&&at<0?out.length:at+1,0,{s:s.id,off:false,offParts:[]})});
+    if(JSON.stringify(out)!==JSON.stringify(set.entries)){set.entries=out;saveSet(set)}}
+  return songs.map(s=>s.id)}
+async function moveMarks(old,songs){
+  const now=songs.flatMap(s=>s.parts.map(p=>({p,key:partKey(s,p)})));
+  const jobs=[],touched=new Set();
+  for(const o of old)for(const p of o.parts){
+    const key=partKey(o,p),m=st.marks[key],same=now.find(q=>q.key===key&&!!q.p.solo===!!p.solo);
+    if(same&&same.p.from<=p.from&&same.p.to>=p.to&&(!p.solo||same.p.from===p.from&&same.p.to===p.to))continue;
+    if(!m)continue;
+    // every part that changes is emptied first and then filled, so nothing is moved twice
+    const keep={...m,notes:[],jumps:[],pv:{}};delete keep.bars;jobs.push({key,m,p,same,keep});st.marks[key]=keep}
+  for(const {key,m,p,same,keep} of jobs){
+    const tr=(st.prefs.tr||{})[key],got=new Set();touched.add(key);
+    let at;// where a point goes: the part to put it in, and the spot there
+    if(!p.solo)at=q=>{const t=same&&q.page>=same.p.from&&q.page<=same.p.to?same:now.find(x=>!x.p.solo&&q.page>=x.p.from&&q.page<=x.p.to);return t&&{t,pos:q}};
+    else{// a solo part's pages are strips cut from the score: go by the strip's place on the score page
+      const src=await soloPages(p).catch(()=>[]),dst=[];for(const x of now)if(x.p.solo&&x.p.from<=p.to&&x.p.to>=p.from)dst.push({x,pages:await soloPages(x.p).catch(()=>[])});
+      at=q=>{const pg=src[q.page-1];if(!pg)return null;const y=q.y*pg.h0,end=s=>s.dy+(s.y1-s.y0)*s.p.h0*pg.w0/s.p.w0,gap=s=>Math.max(0,s.dy-y,y-end(s));
+        const s=pg.strips.reduce((a,b)=>gap(b)<gap(a)?b:a);
+        for(const {x,pages} of dst)for(const g of pages)for(const z of g.strips)if(z.p.n===s.p.n&&Math.abs(z.y1-s.y1)<.004){const e=z.dy+(z.y1-z.y0)*z.p.h0*g.w0/z.p.w0;return {t:x,pos:{page:g.n,x:q.x,y:clamp((e-(end(s)-y))/g.h0,0,1)}}}
+        return null}}
+    const to=x=>{got.add(x.key);touched.add(x.key);return st.marks[x.key]=st.marks[x.key]||{notes:[],jumps:[]}};
+    // what has nowhere to go (its page isn't in any song now) stays where it is, in case the pages come back
+    for(const n of m.notes||[]){const a=at(n);if(a)to(a.t).notes.push({...n,...a.pos});else keep.notes.push(n)}
+    for(const j of m.jumps||[]){const a=at(j.from),b=j.to&&at(j.to);if(a)to(a.t).jumps.push({...j,from:a.pos,to:b?b.pos:j.to});else keep.jumps.push(j)}
+    if(m.pv)for(const [pg,v] of Object.entries(m.pv)){const a=p.solo?null:at({page:+pg});const d=a?to(a.t):p.solo&&!same?null:keep;if(d)(d.pv=d.pv||{})[pg]=v}
+    if(m.bars)for(const [kind,l] of Object.entries(m.bars))for(const f of l||[]){const a=at(f),d=a?to(a.t):keep;d.bars=d.bars||{};(d.bars[kind]=d.bars[kind]||[]).push(a?{...f,...a.pos}:f)}
+    for(const x of got)if(x!==key&&tr&&!st.prefs.tr[x])st.prefs.tr[x]={...tr}}
+  for(const k of touched)mark('marks',k)}
+
 /* ---------- add PDF from phone ---------- */
 async function sha(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return uid()}}
 $('file').onchange=async()=>{
@@ -521,8 +594,8 @@ $('file').onchange=async()=>{
     try{
       for(const [i,x] of found.entries()){
         const src='file:'+x.h;await idbPut(src,x.ab);
-        const g=$('gName'+i).value.trim()||x.g;const ids=[];
-        x.sp.list.forEach((s,j)=>{const id=safeId(x.h+'-'+j);ids.push(id);st.lib[id]={id,coll:'mine',group:g,order:j,title:s.title,parts:s.parts.map(p=>Object.assign({},p,{src}))};mark('lib',id)});
+        const g=$('gName'+i).value.trim()||x.g;
+        const ids=await placeSongs(src,x.h,g,x.sp.list,$('mkSet'+i).checked);
         if($('mkSet'+i).checked){const set={id:'set-'+x.h,name:g,entries:ids.map(id=>({s:id,off:false,offParts:[]})),order:getSets().length};if(!st.sets[set.id]||st.sets[set.id].deleted)saveSet(set)}
       }
       closeSheet();showTab('all');toast('Music added');
@@ -589,7 +662,7 @@ function openSong(id,partId,ctx,atEnd){
   R.song=s;R.part=p;R.nextCache=null;
   if(st.prefs.part[s.id]!==p.id){st.prefs.part[s.id]=p.id;mark('prefs')}
   const fresh=reader.classList.contains('hidden');lib.classList.add('hidden');reader.classList.remove('hidden');if(fresh)reader.classList.remove('chromeoff');
-  setMode('read');R.back=null;$('back').classList.add('hidden');
+  resetMode();
   drawChrome();loadPart(atEnd);wake(true);reader.focus({preventScroll:true});
 }
 const lib=$('lib');
@@ -606,7 +679,7 @@ function drawChrome(){
   $('bFill').classList.toggle('on',!!st.prefs.trim);$('bPrev').classList.toggle('on',!!curPv());reader.classList.toggle('dblhint',st.prefs.menuTap!=='single');updTz();updZoomBtn();
   reader.classList.toggle('nonotes',!st.prefs.notes);
 }
-$('parts').onclick=e=>{const b=e.target.closest('[data-pid]');if(!b)return;const p=R.song.parts.find(x=>x.id===b.dataset.pid);if(!p||p===R.part)return;R.part=p;R.nextCache=null;st.prefs.part[R.song.id]=p.id;mark('prefs');drawChrome();loadPart()};
+$('parts').onclick=e=>{const b=e.target.closest('[data-pid]');if(!b)return;const p=R.song.parts.find(x=>x.id===b.dataset.pid);if(!p||p===R.part)return;R.part=p;R.nextCache=null;st.prefs.part[R.song.id]=p.id;mark('prefs');resetMode();drawChrome();loadPart()};
 $('rprev').onclick=()=>gotoSong(-1);$('rnext').onclick=()=>gotoSong(1);
 function gotoSong(d,atEnd){if(!R.queue)return false;const i=R.idx+d;if(i<0||i>=R.queue.length){toast(d>0?'End of the set list':'First song of the set');return false}R.idx=i;openSong(R.queue[i].s,null,'set',atEnd);toast(R.song.title);return true}
 
@@ -688,7 +761,7 @@ function compPage(part,n,ss,W,H){
           items.push({...it,fontName:fn,width:(it.width||0)*k,transform:[it.transform[0]*k,it.transform[1]*k,it.transform[2]*k,it.transform[3]*k,fx*W,s.dy+(fy-s.y0)*p.h0*k]})}}
       return {items,styles}},
     commonObjs:{has:n=>!!fonts.get(n),get:n=>fonts.get(n)}};
-  return {src:part.src+'#solo'+part.from+'-'+part.to,n,pg,ratio:H/W,w0:W,h0:H}}
+  return {src:part.src+'#solo'+part.from+'-'+part.to,n,pg,ratio:H/W,w0:W,h0:H,strips:ss}}
 // the solo's name, from the label printed left of its staff on the first score page
 async function soloName(part){
   try{const src=await srcPages(part);for(const p of src.slice(0,2)){const a=await analyze(p);const st0=soloStrips(a,true);if(!st0.length)continue;
@@ -972,9 +1045,23 @@ function findBars(lum,w,h,sv){
   const fillH=(x0,x1,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){if(onLine(y))continue;for(let x=Math.round(x0);x<=Math.round(x1);x++){t++;if(dk(x,y))n++}}return t?n/t:0};
   // an open notehead's outline touching the stroke at one of its ends (a half note's stem can run exactly line to line)
   const ink=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&lum[y*w+x]<150;
-  const att=g=>{for(const [xs,xf] of [[[g.a-1,g.a-2],g.a-sp*.6],[[g.b+1,g.b+2],g.b+sp*.6]])for(const e of [top,bot]){let c=0,f=0;for(let y=Math.round(e-sp*1.1);y<=Math.round(e+sp*1.1);y++){if(onLine(y))continue;if(xs.some(x=>ink(x,y))){c++;if(ink(Math.round(xf),y))f++}}if(c>=sp*.6&&f>=1&&f<=c*.7)return true}return false};
+  const att=g=>{for(const [xs,xf] of [[[g.a-1,g.a-2],g.a-sp*.6],[[g.b+1,g.b+2],g.b+sp*.6]])for(const e of [top,bot]){let c=0,f=0;const out=e===top?-1:1;let far=Math.round(e);while(Math.abs(far-e)<sp*1.1&&(onLine(far)||[g.a-1,g.a,g.b,g.b+1,...xs].some(x=>ink(x,far))))far+=out;for(let y=Math.round(e-sp*1.1);y<=Math.round(e+sp*1.1);y++){if(onLine(y)||(y-far)*out>=0)continue;if(xs.some(x=>ink(x,y))){c++;if(ink(Math.round(xf),y))f++}}if(c>=sp*.6&&f>=1&&f<=c*.7)return true}return false};
   const fl=sv.vec?fillH:fill;
-  const head=g=>{if(sv.vec&&att(g))return true;for(let y0=top-sp*1.1;y0<=bot+sp*.3;y0+=sp*.25){const y1=y0+sp*.8;if(fl(g.a-sp*1.2,g.a-1,y0,y1)>.5&&fl(g.a-sp*.3,g.a-1,y0,y1)>.5||fl(g.b+1,g.b+sp*1.2,y0,y1)>.5&&fl(g.b+1,g.b+sp*.3,y0,y1)>.5)return true}return false};
+  // a notehead is about a space tall next to its stem; a tie or slur meeting the bar line there is only a thin stroke
+  const tall=(x,y0,y1)=>{x=Math.round(x);let r=0;for(let y=Math.round(y0-sp*.35);y<=Math.round(y1+sp*.35);y++){r=dk(x,y)?r+1:0;if(r>=sp*.7)return true}return false};
+  // or it is an open notehead: a small closed white hole right beside the stem
+  const hollow=(g,s,y0,y1)=>{const W=Math.round(sp*1.7),Y0=Math.round(y0-sp*.5),H=Math.round(y1+sp*.5)-Y0+1,X=i=>s<0?g.a-1-i:g.b+1+i,seen=new Uint8Array(W*H);
+    for(let j=0;j<H;j++)for(let i=0;i<sp*.9;i++){if(seen[j*W+i]||dk(X(i),Y0+j))continue;let n=0,open=false,i0=W,i1=0;const q=[j*W+i];seen[q[0]]=1;
+      while(q.length){const k=q.pop(),a=k%W,b=(k-a)/W;n++;i0=Math.min(i0,a);i1=Math.max(i1,a);if(b===0||b===H-1||a===W-1)open=true;
+        for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){const c=a+da,d=b+db;if(c<0||d<0||c>=W||d>=H||seen[d*W+c]||dk(X(c),Y0+d))continue;seen[d*W+c]=1;q.push(d*W+c)}}
+      if(!open&&n>=3&&i1-i0<sp*1.1)return true}
+    return false};
+  // ink held against the stem for a few rows (the side of an open notehead that a stem runs along)
+  const grips=(g,s,y0,y1)=>{let r=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){r=!onLine(y)&&dk(s<0?g.a-2:g.b+2,y)?r+1:0;if(r>=Math.max(3,sp*.3))return true}return false};
+  const near=(g,s,y0,y1)=>!sv.vec||[.45,.6].some(k=>tall(s<0?g.a-sp*k:g.b+sp*k,y0,y1))||hollow(g,s,y0,y1);
+  const head=g=>{if(sv.vec&&att(g))return true;for(let y0=top-sp*1.1;y0<=bot+sp*.3;y0+=sp*.25){const y1=y0+sp*.8;if(fl(g.a-sp*1.2,g.a-1,y0,y1)>.5&&fl(g.a-sp*.3,g.a-1,y0,y1)>.5&&near(g,-1,y0,y1)||fl(g.b+1,g.b+sp*1.2,y0,y1)>.5&&fl(g.b+1,g.b+sp*.3,y0,y1)>.5&&near(g,1,y0,y1))return true;
+    // two open notes a step apart sit on both sides of their stem
+    if(sv.vec&&[-1,1].some(s=>grips(g,s,y0-sp*.5,y1+sp*.5))&&[-1,1].every(s=>hollow(g,s,y0,y1)))return true}return false};
   const bracket=g=>{let y=top-1,x=g.b;for(;y>top-sp*8;y--){if(dk(x,y))continue;if(dk(x-1,y)&&Math.abs(x-1-g.b)<=2)x--;else if(dk(x+1,y)&&Math.abs(x+1-g.b)<=2)x++;else break}
     if(top-y<sp*1.5)return false;
     // the bracket's line is thin, where a beam (which stems also run up to) is thick
@@ -1267,7 +1354,7 @@ function drawOverlays(){
   for(const n of m.notes.filter(x=>x.page===p.n&&x.kind==='acc')) h+=`<div class="acc" data-note="${esc(n.id)}" style="left:${n.x*100}%;top:${n.y*100}%;color:${esc(n.color)};font-size:calc(var(--w) * ${n.size||0.035})">${esc(n.text)}</div>`;
   for(const n of m.notes.filter(x=>x.page===p.n&&x.kind!=='acc')) h+=`<div class="note${n.text?'':' empty'}" data-note="${esc(n.id)}" style="left:${n.x*100}%;top:${n.y*100}%;background:${esc(n.color)};font-size:calc(var(--w) * ${n.size||0.03})">${esc(n.text||'note')}</div>`;
   for(const j of m.jumps){
-    if(j.from.page===p.n) h+=`<button class="jfrom" data-jf="${esc(j.id)}" style="left:${j.from.x*100}%;top:${j.from.y*100}%;font-size:calc(var(--w) * 0.028)">${esc(j.label)} ↘</button>`;
+    if(j.from.page===p.n) h+=`<button class="jfrom" data-jf="${esc(j.id)}" style="left:${j.from.x*100}%;top:${j.from.y*100}%;font-size:calc(var(--w) * 0.028)">${esc(j.label)}${j.to?' ↘':''}</button>`;
     if(j.to&&j.to.page===p.n) h+=`<button class="jto" data-jt="${esc(j.id)}" style="left:${j.to.x*100}%;top:${j.to.y*100}%;font-size:calc(var(--w) * 0.024)">◎ ${esc(j.label)}</button>`;
   }
   // measures are always numbered (copying marks between parts uses them); the setting only shows or hides the numbers
@@ -1357,14 +1444,16 @@ function posIn(e){if(!e.target.closest('#pg'))return null;const r=ovEl.getBoundi
 function gotoPos(pos){const i=R.pages.findIndex(x=>x.n===pos.page);if(i<0)return;if(i===R.cur)layout(pos);else showPage(i,pos)}
 
 function setMode(m,text,btn){
-  R.mode=m;reader.classList.toggle('placing',m!=='read');updTz();$('bNote').classList.toggle('on',m==='note');$('bJump').classList.toggle('on',m==='jump'||m==='jumpTo');$('bAcc').classList.toggle('on',m==='acc');
+  R.mode=m;reader.classList.toggle('placing',m!=='read');reader.classList.toggle('aiming',m!=='read'&&m!=='nudge');updTz();$('bNote').classList.toggle('on',m==='note');$('bJump').classList.toggle('on',m==='jump'||m==='jumpTo');$('bAcc').classList.toggle('on',m==='acc');
   $('hint').classList.toggle('hidden',m==='read');$('hintText').textContent=text||'';
   const hb=$('hintBtn');hb.classList.toggle('hidden',!btn);if(btn){hb.textContent=btn.label;hb.onclick=btn.fn}
 }
+// a new song or part starts clean: nothing half placed, and no way back to a place in the old one
+function resetMode(){$('hintX').onclick();R.back=null;$('back').classList.add('hidden')}
 $('hintX').onclick=()=>{R.jumpDraft=null;R.jumpEdit=null;if(R.nudge){const N=R.nudge;N.pt.x=N.o.x;N.pt.y=N.o.y;R.nudge=null;$('npad').classList.add('hidden');loupeHide();drawOverlays()}setMode('read')};
 $('bNote').onclick=()=>R.mode==='note'?setMode('read'):setMode('note','Tap the music where the note goes');
 $('bJump').onclick=()=>{if(R.mode==='jump'||R.mode==='jumpTo'){R.jumpDraft=null;return setMode('read')}
-  sheet(`<h3>Add a jump</h3><p class="meta">Pick the mark, tap where it is on the music, then tap where it sends you. You can turn pages to reach it. While playing, tap the blue mark to jump and ↩ Back to return.</p><div class="grid2">${JUMPS.map(j=>`<button class="btn" data-j="${esc(j)}">${esc(j)}</button>`).join('')}</div>`);
+  sheet(`<h3>Add a jump</h3><p class="meta">Pick the mark, tap where it is on the music, then tap where it sends you. You can turn pages to reach it. While playing, tap the blue mark to jump and ↩ Back to return. Fine only marks where to stop, so it doesn’t send you anywhere.</p><div class="grid2">${JUMPS.map(j=>`<button class="btn" data-j="${esc(j)}">${esc(j)}</button>`).join('')}</div>`);
   $('sheet').querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{let label=b.dataset.j;closeSheet();
     const go=l=>{R.jumpDraft={label:l};setMode('jump',`Tap the ${l} mark on the music`)};
     if(label==='Other'){sheet(`<h3>Name this jump</h3><input type="text" id="jl" placeholder="2nd ending"><div class="row" style="margin-top:10px"><button class="btn pri" id="jok">Next</button></div>`);$('jok').onclick=()=>{const l=$('jl').value.trim()||'Jump';closeSheet();go(l)}}else go(label)})};
@@ -1641,8 +1730,10 @@ function trPlan(t,f){
   let best=null;for(const d of [b0,b0-12,b0+12]){const nf=f+sg*d;if(Math.abs(nf)>7)continue;
     const sc=t.spell==='sharps'?-nf:t.spell==='flats'?nf:Math.abs(nf);if(!best||sc<best.sc)best={d,nf,sc}}
   if(!best)best={d:b0,nf:f+sg*b0};
-  const steps0=(((4*best.d)%7)+7)%7+7*Math.floor(m/12);
-  return {semi:sg*m,steps:sg*steps0,from:f,to:best.nf}}
+  // letter steps: from the old key's note name to the new one's, the way that covers exactly these semitones
+  const semi=sg*m,ton=k=>{const l=(((k*4)%7)+7)%7;return [l,NAT[l]+keyAlt(l,k)]},[l0,p0]=ton(f),[l1,p1]=ton(best.nf);
+  let steps=l1-l0;const up=Math.round((p0+semi-p1)/12);steps+=7*up;
+  return {semi,steps,from:f,to:best.nf}}
 function trSvg(p){
   const t=trOf();if(!t||!t.on||!p.bars)return '';
   const fk=trFoundKey()??0,top0=t.clef==='bass'?26:38,R0=p.ratio*1000,red='#e0332b';
@@ -1677,7 +1768,7 @@ function transposeMenu(){
   const ch=(k,v,l)=>`<button class="chip ${String(t[k])===String(v)?'on':''}" data-tk="${k}" data-tv="${v}">${l}</button>`;
   const tg=(k,l)=>`<button class="chip ${t[k]?'on':''}" data-tt="${k}">${l}</button>`;
   const P=trPlan(t,t.key==='auto'?(found??0):+t.key);
-  sheet(`<h3>Transpose</h3><p class="meta">Reads the notes on the page and draws them in red in the new key. Notes with a sharp, flat or natural printed beside them are moved as if it weren't there, so check those.</p>
+  sheet(`<h3>Transpose</h3><p class="meta">Reads the notes on the page and draws them in red in the new key. It reads the sharps, flats and naturals printed beside notes too, but can miss one, so check those.</p>
   <div class="row">${ch('on',false,'Off')}${ch('on',true,'On')}</div>
   <label>Move the notes</label><div class="row">${ch('up',true,'Up')}${ch('up',false,'Down')}</div>
   <div class="row" style="margin-top:6px">${INTS.map(([n,l])=>ch('n',n,l)).join('')}</div>
@@ -1752,7 +1843,7 @@ function placeAt(e){
     const r=sc.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
     if(!pos){if(x<.15)prevPage();else if(x>.85)nextPage();return}
     if(R.mode==='jumpMove'){const {j,end}=R.jumpEdit;R.jumpEdit=null;j[end]=pos;setMode('read');mark('marks',pk());drawOverlays();toast('Moved');return}
-    if(R.mode==='jump'){R.jumpDraft.from=pos;setMode('jumpTo',`Now tap where ${R.jumpDraft.label} sends you`,{label:'Start of piece',fn:()=>finishJump({page:R.pages[0].n,x:.08,y:.04})})}
+    if(R.mode==='jump'){R.jumpDraft.from=pos;if(R.jumpDraft.label==='Fine')return finishJump(null);setMode('jumpTo',`Now tap where ${R.jumpDraft.label} sends you`,{label:'Start of piece',fn:()=>finishJump({page:R.pages[0].n,x:.08,y:.04})})}
     else finishJump(pos);
     return}
   const r=reader.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
@@ -1768,7 +1859,7 @@ function dblTap(e){
   if(l&&now-l.t<330&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<45){lastTap=null;reader.classList.toggle('chromeoff')}
   else lastTap={t:now,x:e.clientX,y:e.clientY};
 }
-function finishJump(to){const m=marks(true);m.jumps.push({id:uid(),label:R.jumpDraft.label,from:R.jumpDraft.from,to});R.jumpDraft=null;setMode('read');mark('marks',pk());drawOverlays();toast('Jump added. Tap the blue mark to use it.')}
+function finishJump(to){const m=marks(true);m.jumps.push({id:uid(),label:R.jumpDraft.label,from:R.jumpDraft.from,to});R.jumpDraft=null;setMode('read');mark('marks',pk());drawOverlays();toast(to?'Jump added. Tap the blue mark to use it.':'Fine added. Hold it to move or delete it.')}
 /* hold a jump mark: move, rename, delete */
 /* hold a jump mark: it lifts; drag it to move it, or let go to get the menu. Hold a measure number to fix it. */
 sc.addEventListener('pointerdown',e=>{
@@ -1791,14 +1882,14 @@ sc.addEventListener('pointerdown',e=>{
 });
 function jumpMenu(j,end){
   end=end||'from';
-  sheet(`<h3>${esc(j.label)} jump</h3><div class="grid2"><button class="btn" id="jmF">Move the mark</button><button class="btn" id="jmT">Move where it sends you</button><button class="btn" id="jmN">Nudge ${end==='from'?'the mark':'where it sends you'}</button><button class="btn" id="jmR">Rename</button><button class="btn" id="jmD" style="color:var(--acc)">Delete</button></div>`);
+  sheet(`<h3>${esc(j.label)}${j.to?' jump':''}</h3><div class="grid2"><button class="btn" id="jmF">Move the mark</button>${j.to?'<button class="btn" id="jmT">Move where it sends you</button>':''}<button class="btn" id="jmN">Nudge ${end==='from'?'the mark':'where it sends you'}</button><button class="btn" id="jmR">Rename</button><button class="btn" id="jmD" style="color:var(--acc)">Delete</button></div>`);
   $('jmN').onclick=()=>nudge(j[end],end==='from'?`[data-jf="${j.id}"]`:`[data-jt="${j.id}"]`);
   const mv=end=>{closeSheet();R.jumpEdit={j,end};setMode('jumpMove',end==='from'?`Tap the new spot for the ${j.label} mark`:`Tap where ${j.label} should send you`)};
-  $('jmF').onclick=()=>mv('from');$('jmT').onclick=()=>mv('to');
-  $('jmR').onclick=()=>{sheet(`<h3>Rename this jump</h3><input type="text" id="jl" value="${esc(j.label)}"><div class="row" style="margin-top:10px"><button class="btn pri" id="jok">Done</button></div>`);$('jok').onclick=()=>{const l=$('jl').value.trim();if(l){j.label=l;mark('marks',pk());drawOverlays()}closeSheet()}};
+  $('jmF').onclick=()=>mv('from');if(j.to)$('jmT').onclick=()=>mv('to');
+  $('jmR').onclick=()=>{sheet(`<h3>Rename this ${j.to?'jump':'mark'}</h3><input type="text" id="jl" value="${esc(j.label)}"><div class="row" style="margin-top:10px"><button class="btn pri" id="jok">Done</button></div>`);$('jok').onclick=()=>{const l=$('jl').value.trim();if(l){j.label=l;mark('marks',pk());drawOverlays()}closeSheet()}};
   $('jmD').onclick=()=>delJump(j);
 }
-function delJump(j){sheet(`<h3>Delete the ${esc(j.label)} jump?</h3><div class="row"><button class="btn" id="no">Keep it</button><button class="btn pri" id="yes">Delete</button></div>`);$('no').onclick=closeSheet;$('yes').onclick=()=>{const m=marks(true);m.jumps=m.jumps.filter(x=>x.id!==j.id);mark('marks',pk());drawOverlays();closeSheet()}}
+function delJump(j){sheet(`<h3>Delete the ${esc(j.label)}${j.to?' jump':' mark'}?</h3><div class="row"><button class="btn" id="no">Keep it</button><button class="btn pri" id="yes">Delete</button></div>`);$('no').onclick=closeSheet;$('yes').onclick=()=>{const m=marks(true);m.jumps=m.jumps.filter(x=>x.id!==j.id);mark('marks',pk());drawOverlays();closeSheet()}}
 function goBack(){const b=R.back;if(!b)return;R.back=null;$('back').classList.add('hidden');if(b.cur===R.cur)layout({top:b.top,left:b.left});else showPage(b.cur,{top:b.top,left:b.left})}
 $('back').onclick=goBack;
 
@@ -1843,6 +1934,7 @@ addEventListener('resize',()=>{if(reader.classList.contains('hidden'))return;cle
 
 applyLook();setSync();
 if(!Object.values(st.lib).some(s=>!s.deleted))showTab('all');else renderLib();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 }
 </script>
