@@ -218,7 +218,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--wine)}
 <script type="module">
 {
 /* Bump both on every push to main, so the owner can see the update arrived (Settings tab, bottom). */
-const APP_VERSION=10, APP_DATE='2026-12-17';
+const APP_VERSION=11, APP_DATE='2026-12-21';
 const BUILTIN=[];const DEFAULT_SETS=[];
 const COLORS = ['#ffe066','#ffb3c7','#a5d8ff','#b2f2bb','#ffc078','#ffffff'];
 const JUMPS = ['Repeat','D.S.','D.C.','To Coda','Fine','Other'];
@@ -734,26 +734,41 @@ function analyzeBars(p){
     const im=ctx.getImageData(0,0,c.width,c.height),w=im.width,h=im.height,d=im.data,lum=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){const j=i*4;lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8}
     c.width=0;c.height=0;
-    const res=[];for(const sv of ana.staves){res.push(findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h}));await idle()}
-    {
-      // real text in the PDF: the number over a long rest (plain digits, or music-font digits U+E080 to U+E089),
-      // and measure numbers the page already prints, so ours can look like them and stay out of their way
-      let items=[];try{const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
+    // real text in the PDF: the number over a long rest (plain digits, or music-font digits U+E080 to U+E089),
+    // and measure numbers the page already prints, so ours can look like them and stay out of their way
+    let items=[];try{const tc=await p.pg.getTextContent(),v1=p.pg.getViewport({scale:1});
         items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const [x,y]=v1.convertToViewportPoint(it.transform[4],it.transform[5]);
           let nm='';try{if(p.pg.commonObjs.has(it.fontName))nm=p.pg.commonObjs.get(it.fontName).name||''}catch(e){}
           return {x:x/v1.width,y:y/v1.height,w:(it.width||0)/v1.width,s:it.str.trim(),size:Math.hypot(it.transform[2],it.transform[3])/v1.width,font:nm,fam:(tc.styles[it.fontName]||{}).fontFamily||''}})}catch(e){}
-      const printed=[];
-      for(const r of res){if(!r.starts||!r.starts.length)continue;const sh=r.sp*4;
-        for(const it of items)if(/^\d{1,3}$/.test(it.s)&&it.y<=r.top&&it.y>=r.top-sh*1.3)printed.push({x:it.x+it.w/2,y:r.top,v:+it.s,start:Math.abs(it.x-r.starts[0])<.06,it})}
-      if(printed.length){const it=printed[0].it;p.numStyle={size:it.size,italic:/italic|oblique/i.test(it.font),bold:/bold|black|heavy/i.test(it.font),sans:/sans|arial|helvetica/i.test(it.font+' '+it.fam)}}
-      p.printedNums=res.printedNums=printed.map(q=>({x:q.x,y:q.y,v:q.v,start:q.start}));res.numStyle=p.numStyle;
+    // (a page with text was typeset, not scanned: its lines are clean enough for the finer stem tests)
+    const res=[];for(const sv of ana.staves){res.push(findBars(lum,w,h,{top:sv.top*h,bot:sv.bot*h,vec:items.length>0}));await idle()}
+    {
       const dig=str=>[...str].map(ch=>{const c=ch.codePointAt(0);return c>=48&&c<=57?c-48:c>=0xE080&&c<=0xE089?c-0xE080:null}).filter(d=>d!=null).join('');
-      for(const r of res)for(const t of r.rests||[]){
-        const its=items.filter(it=>{const cx=it.x+it.w/2;return cx>=t.x0-.01&&cx<=t.x1+.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5}).sort((a,b)=>a.x-b.x);
-        const n=parseInt(its.map(it=>dig(it.s)).join(''),10);if(n>=2&&n<1000)t.n=n;
+      // the count over a long rest: digits centred over the rest, on the row nearest the staff
+      // (a rehearsal number in a box over the same measure sits higher and at its left edge, and is a measure number)
+      const used=new Set();
+      for(const r of res)for(const t of r.rests||[]){const spw=r.sp*p.ratio,mid=(t.x0+t.x1)/2,half=Math.max((t.x1-t.x0)*.3,spw*1.5);
+        const its=items.filter(it=>{const cx=it.x+it.w/2;return Math.abs(cx-mid)<=half&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5&&dig(it.s)});
+        const low=Math.max(...its.map(it=>it.y)),row=its.filter(it=>low-it.y<r.sp*1.2).sort((a,b)=>a.x-b.x);
+        const n=parseInt(row.map(it=>dig(it.s)).join(''),10);if(n>=2&&n<1000)t.n=n;
+        if(Number.isFinite(n))row.forEach(it=>used.add(it));
         // words over a plain measure (a tempo mark, say) and no digits: what the picture took for a count was a letter
-        else if(!t.bar&&items.some(it=>it.x<t.x1+.01&&it.x+it.w>t.x0-.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5&&/[A-Za-z]/.test(it.s)))t.drop=true}
+        if(!(n>=2)&&!t.bar&&items.some(it=>it.x<t.x1+.01&&it.x+it.w>t.x0-.01&&it.y>=r.top-r.sp*6&&it.y<=r.top+r.sp*.5&&/[A-Za-z]/.test(it.s)))t.drop=true}
       for(const r of res)if(r.rests)r.rests=r.rests.filter(t=>!t.drop);
+      // a one-bar rest can carry a "1" too: centred in an empty measure
+      const printed=[];
+      for(const r of res){if(!r.starts||!r.starts.length)continue;const sh=r.sp*4,spw=r.sp*p.ratio;
+        for(const it of items)if(/^\d{1,3}$/.test(it.s)&&!used.has(it)&&it.y<=r.top&&it.y>=r.top-sh*1.3){
+          const cx=it.x+it.w/2,bi=r.starts.findLastIndex(x=>x<=cx+spw*.5);
+          // a measure number sits at the start of its measure: just after the bar line (or over it), never in the middle
+          const at=bi>=0?r.starts[bi]:null,near=at!=null&&cx-at<spw*5.5;
+          printed.push({x:cx,y:r.top,v:+it.s,start:Math.abs(it.x-r.starts[0])<.06,at:near?at:null,it})}
+        // some parts print the line's first measure number small, under the start of the staff
+        const bot=r.top+sh;for(const it of items)if(/^\d{1,3}$/.test(it.s)&&!used.has(it)&&it.y>=bot+r.sp*.8&&it.y<=bot+sh*1.2&&it.x+it.w<r.starts[0]+spw*3&&it.x>r.starts[0]-spw*3)
+          printed.push({x:it.x+it.w/2,y:r.top,v:+it.s,start:true,at:r.starts[0],it})}
+      const sty=(printed.find(q=>q.start)||printed[0]||{}).it;
+      if(sty)p.numStyle={size:sty.size,italic:/italic|oblique/i.test(sty.font),bold:/bold|black|heavy/i.test(sty.font),sans:/sans|arial|helvetica/i.test(sty.font+' '+sty.fam)};
+      p.printedNums=res.printedNums=printed.map(q=>({x:q.x,y:q.y,v:q.v,start:q.start,at:q.at,f:q.it.font+'|'+q.it.fam}));res.numStyle=p.numStyle;
     }
     return res;
   })();
@@ -948,23 +963,41 @@ function findBars(lum,w,h,sv){
   for(let x=left;x<=right;x++){let r=0,b=0;for(let y=top-3;y<=bot+3;y++){if(dk(x,y)){r++;if(r>b)b=r}else r=0}cols.push(b>=rows-Math.max(2,sp*.2)&&b<=rows+Math.max(6,sp*.3))}
   const groups=[];let g=null;
   for(let i=0;i<cols.length;i++){if(!cols[i])continue;const x=left+i;if(g&&x-g.b<=Math.max(2,sp*.9))g.b=x;else groups.push(g={a:x,b:x})}
-  const outside=(a,b,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){t++;for(let x=a-1;x<=b+1;x++)if(dk(x,y)){n++;break}}return t&&n/t>.6};
   // a stem has a notehead at one end, right against it; a bar line has space on both sides
   const fill=(x0,x1,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++)for(let x=Math.round(x0);x<=Math.round(x1);x++){t++;if(dk(x,y))n++}return t?n/t:0};
   // (touching it: a note just before a bar line, with a gap, doesn't make the bar line a stem)
   // (also just above or below the staff, where a stem from a low or high note ends)
-  const head=g=>{for(let y0=top-sp*1.1;y0<=bot+sp*.3;y0+=sp*.25){const y1=y0+sp*.8;if(fill(g.a-sp*1.2,g.a-1,y0,y1)>.5&&fill(g.a-sp*.3,g.a-1,y0,y1)>.5||fill(g.b+1,g.b+sp*1.2,y0,y1)>.5&&fill(g.b+1,g.b+sp*.3,y0,y1)>.5)return true}return false};
-  const bracket=g=>{let y=top-1,x=g.b;for(;y>top-sp*8;y--){if(dk(x,y))continue;if(dk(x-1,y))x--;else if(dk(x+1,y))x++;else if(dk(x-2,y))x-=2;else if(dk(x+2,y))x+=2;else break}
+  // (staff lines left out, so a tie or slur running along one doesn't look like a notehead)
+  const onLine=y=>{for(let i=0;i<5;i++)if(Math.abs(y-(top+i*sp))<=Math.max(1,sp*.12))return true;return false};
+  const fillH=(x0,x1,y0,y1)=>{let n=0,t=0;for(let y=Math.round(y0);y<=Math.round(y1);y++){if(onLine(y))continue;for(let x=Math.round(x0);x<=Math.round(x1);x++){t++;if(dk(x,y))n++}}return t?n/t:0};
+  // an open notehead's outline touching the stroke at one of its ends (a half note's stem can run exactly line to line)
+  const ink=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&lum[y*w+x]<150;
+  const att=g=>{for(const [xs,xf] of [[[g.a-1,g.a-2],g.a-sp*.6],[[g.b+1,g.b+2],g.b+sp*.6]])for(const e of [top,bot]){let c=0,f=0;for(let y=Math.round(e-sp*1.1);y<=Math.round(e+sp*1.1);y++){if(onLine(y))continue;if(xs.some(x=>ink(x,y))){c++;if(ink(Math.round(xf),y))f++}}if(c>=sp*.6&&f>=1&&f<=c*.7)return true}return false};
+  const fl=sv.vec?fillH:fill;
+  const head=g=>{if(sv.vec&&att(g))return true;for(let y0=top-sp*1.1;y0<=bot+sp*.3;y0+=sp*.25){const y1=y0+sp*.8;if(fl(g.a-sp*1.2,g.a-1,y0,y1)>.5&&fl(g.a-sp*.3,g.a-1,y0,y1)>.5||fl(g.b+1,g.b+sp*1.2,y0,y1)>.5&&fl(g.b+1,g.b+sp*.3,y0,y1)>.5)return true}return false};
+  const bracket=g=>{let y=top-1,x=g.b;for(;y>top-sp*8;y--){if(dk(x,y))continue;if(dk(x-1,y)&&Math.abs(x-1-g.b)<=2)x--;else if(dk(x+1,y)&&Math.abs(x+1-g.b)<=2)x++;else break}
     if(top-y<sp*1.5)return false;
     // the bracket's line is thin, where a beam (which stems also run up to) is thick
     const thin=(xx,yy)=>{let t=0;for(let k=-Math.ceil(sp*.6);k<=Math.ceil(sp*.6);k++)if(dk(xx,yy+k))t++;return t<=Math.max(2,sp*.3)};
     for(const yy of [y+1,y+2,y+3]){let r=0,l=0;while(dk(x+r+1,yy)&&r<sp*4)r++;while(dk(x-l-1,yy)&&l<sp*4)l--;
       if(r>=sp*2&&thin(x+Math.round(sp*1.5),yy)||-l>=sp*2&&thin(x-Math.round(sp*1.5),yy))return true}return false};
-  const isBar=g=>g.b-g.a<=sp*1.6&&g.a>left+sp*1.2&&(!outside(g.a,g.b,top-sp*.9,top-sp*.35)||bracket(g))&&!outside(g.a,g.b,bot+sp*.35,bot+sp*.9)&&!(g.b-g.a<sp*.4&&head(g));
+  // a stem goes on past the staff in one unbroken stroke; a tie or slur only touches the bar line there
+  const reach=(g,y0,dir)=>{let best=0;for(let x=g.a-1;x<=g.b+1;x++){let r=0,gap=0;for(let y=y0;Math.abs(y-y0)<sp*1.6;y+=dir){if(dk(x,y)){r=Math.abs(y-y0)+1;gap=0}else if(++gap>1)break}if(r>best)best=r}return best};
+  const past=(g,y0,dir)=>reach(g,y0,dir)>=sp*.6;
+  const isBar=g=>g.b-g.a<=sp*1.6&&g.a>left+sp*1.2&&(!past(g,top-2,-1)||bracket(g))&&!past(g,bot+2,1)&&!(g.b-g.a<sp*.4&&head(g));
   // a note's stem just before a bar line joins its group: then try the group's pieces one by one
   const bars=[];for(const g of groups){if(isBar(g)){bars.push(g);continue}
     const parts=[];for(let x=g.a;x<=g.b;x++)if(cols[x-left]){const q=parts.at(-1);if(q&&x-q.b<=1)q.b=x;else parts.push({a:x,b:x})}
     if(parts.length>1){const ok=parts.filter(isBar);if(ok.length)bars.push({a:ok[0].a,b:ok.at(-1).b})}}
+  // a start-repeat bar line just after the clef and key opens the line: it doesn't end a measure
+  const repDots=g=>{const dot=yc=>{let n=0,t=0;for(let y=Math.round(yc-sp*.2);y<=Math.round(yc+sp*.2);y++)for(let x=Math.round(g.b+sp*.25);x<=Math.round(g.b+sp*.9);x++){t++;if(dk(x,y))n++}return n>t*.25};
+    const clear=yc=>{let n=0,t=0;for(let y=Math.round(yc-sp*.2);y<=Math.round(yc+sp*.2);y++)for(let x=Math.round(g.b+sp*.25);x<=Math.round(g.b+sp*.9);x++){t++;if(dk(x,y))n++}return n<t*.15};
+    return dot(top+sp*1.5)&&dot(top+sp*2.5)&&clear(top+sp*.5)&&clear(top+sp*3.5)};
+  // mid-line, a start-repeat bar line just after a key or time change: the change isn't a measure of its own
+  for(let i=bars.length-1;i>0;i--)if(bars[i].a-bars[i-1].b<sp*7&&repDots(bars[i]))bars.splice(i,1);
+  if(bars.length){const g=bars[0],dot=yc=>{let n=0,t=0;for(let y=Math.round(yc-sp*.2);y<=Math.round(yc+sp*.2);y++)for(let x=Math.round(g.b+sp*.25);x<=Math.round(g.b+sp*.9);x++){t++;if(dk(x,y))n++}return n>t*.25};
+    const clear=yc=>{let n=0,t=0;for(let y=Math.round(yc-sp*.2);y<=Math.round(yc+sp*.2);y++)for(let x=Math.round(g.b+sp*.25);x<=Math.round(g.b+sp*.9);x++){t++;if(dk(x,y))n++}return n<t*.15};
+    if(g.a-left<sp*10&&dot(top+sp*1.5)&&dot(top+sp*2.5)&&clear(top+sp*.5)&&clear(top+sp*3.5))bars.shift()}
   // a line ends on a bar line, maybe followed by a warning clef, key or time signature
   const ends=bars.length>0&&bars.at(-1).b>=right-Math.max(2,sp*5);
   const sx=[left+sp*.2,...(ends?bars.slice(0,-1):bars).map(g=>g.b+1)];
@@ -1266,27 +1299,45 @@ function barListFor(pages,mk){
     for(const a of add)if(on(a))xs.push(a.x);
     xs.sort((a,b)=>a-b);
     const ms=xs.map((x,i)=>{const nx=xs[i+1]??1,rr=(sv.rests||[]).find(t=>t.x0>=x-1e-6&&t.x0<nx),ro=rest.find(t=>near(t,x));
-      return {x,o:set.find(t=>near(t,x)),len:ro?ro.n:rr&&rr.n?rr.n:1,unknown:!ro&&rr&&!rr.n,rest:!!(rr||ro),fixed:!!ro||add.some(a=>near(a,x)),
-        shown:!(x===sv.starts[0]&&sv.printed)&&!(p.printedNums||[]).some(q=>Math.abs(q.y-sv.top)<.01&&Math.abs(q.x-x)<.05)}});
+      const pns=(p.printedNums||[]).filter(q=>q.at!=null&&Math.abs(q.y-sv.top)<.01&&Math.abs(q.at-x)<1e-6);
+      return {x,pns,o:set.find(t=>near(t,x)),len:ro?ro.n:rr&&rr.n?rr.n:1,unknown:!ro&&rr&&!rr.n,rest:!!(rr||ro),fixed:!!ro||add.some(a=>near(a,x)),
+        shown:!(x===sv.starts[0]&&sv.printed)&&!(p.printedNums||[]).some(q=>q.at!=null&&Math.abs(q.y-sv.top)<.01&&Math.abs(q.at-x)<1e-6)}});
     // a number printed at the start of the line: from the PDF's text, or read from the picture
-    const pr=cont0||!ms.length||ms[0].x!==sv.starts[0]?null:pt?{n:pt.v,text:true}:sv.printed?{n:sv.printed.n}:null;
+    const pr=cont0||!ms.length||ms[0].x!==sv.starts[0]?null:pt?{n:pt.v,text:true,f:pt.f}:sv.printed?{n:sv.printed.n}:null;
     lines.push({p,sv,ms,pr,count:ms.reduce((a,m)=>a+m.len,0)});
     if(sv.starts.length)cont=!sv.ends;
   });
-  // second pass: number them. A printed line-start number is followed when it is real text, when it agrees with the count,
-  // or when the next line's printed number agrees with it (so one misread digit can't throw the count off)
+  // second pass: number them. Numbers printed on the page (at line starts, or over a measure) re-set the count,
+  // unless a later printed number agrees with the count instead: then the page's number is something else, or a stray
+  // numbering layer, and is left alone. A number read from the picture (not text) needs a later number to agree with it.
+  const F=[];lines.forEach(L=>L.ms.forEach((m,mi)=>{
+    const c=m.pns.map(q=>({v:q.v,text:true,f:q.f}));if(mi===0&&L.pr&&!L.pr.text)c.push({v:L.pr.n,text:false});
+    F.push({L,m,mi,c,a0:c[0]||null})}));
+  // a narrow piece at the end of a line, before a line that starts with a printed number, may be only a key or clef change
+  const narrow=f=>f.mi>0&&f.mi===f.L.ms.length-1&&f.m.len===1&&!f.m.o&&!f.m.fixed&&((f.L.sv.right??.97)-f.m.x)/f.L.p.ratio<f.L.sv.sp*12;
+  F.forEach((f,j)=>{const g=F[j+1];f.maybe=!!(g&&g.mi===0&&g.c.some(a=>a.text)&&narrow(f))});
+  const span=(j,k)=>{let c=0;for(let i=j;i<k;i++)if(!F[i].skip&&!F[i].maybe)c+=F[i].m.len;return c};
+  // two kinds of printed numbers (say boxed rehearsal numbers and small italic ones) that disagree with each other by a lot:
+  // keep the kind that agrees with the count where it first appears, and ignore the other
+  {const raw=[];let c=1;F.forEach(f=>{raw.push(c);c+=f.m.len});const G={};
+    F.forEach((f,j)=>{for(const a of f.c)if(a.text&&a.f!=null)(G[a.f]=G[a.f]||[]).push({j,off:a.v-raw[j]})});
+    const ks=Object.keys(G),bad=new Set();
+    for(const x of ks)for(const y of ks){if(x>=y)continue;let clash=0,agree=0;
+      for(const p of G[x]){const q=G[y].reduce((b,q)=>!b||Math.abs(q.j-p.j)<Math.abs(b.j-p.j)?q:b,null);if(!q||Math.abs(q.j-p.j)>24)continue;if(Math.abs(q.off-p.off)>8)clash++;else agree++}
+      if(clash>agree&&clash>=2)bad.add(Math.abs(G[x][0].off)<=Math.abs(G[y][0].off)?y:x)}
+    F.forEach(f=>{f.a=f.c.find(a=>!a.text||!bad.has(a.f))||null})}
   const out=[];let n=1;
-  lines.forEach((L,k)=>{
-    if(L.pr&&!L.ms[0].o){const nx=lines[k+1]&&lines[k+1].pr;
-      if(L.pr.text||L.pr.n===n||nx&&nx.n-L.pr.n===L.count&&L.pr.n>=1)n=L.pr.n}
+  F.forEach((f,j)=>{const {L,m,mi,a}=f;
+    if(m.o)n=m.o.n;
+    else if(a&&a.v!==n&&(a.v>=2||j===0)){const nx=[];for(let k=j+1;k<F.length&&nx.length<4;k++)if(F[k].a&&!F[k].m.o)nx.push(k);
+      const okN=nx.some(k=>F[k].a.v===n+span(j,k)),okV=nx.some(k=>F[k].a.v===a.v+span(j,k));
+      if(!okN&&(okV||a.text&&(mi===0||a.v>=n-6&&a.v<=n+12)))n=a.v}
     // a short piece after the line's last bar line that the next line's printed number says isn't a measure: a key or clef change before the turn
-    {const nx=lines[k+1]&&lines[k+1].pr,lm=L.ms.at(-1);
-      if(nx&&nx.text&&L.ms.length>1&&lm.len===1&&!lm.o&&!lm.fixed&&nx.n===n+L.count-1&&((L.sv.right??.97)-lm.x)/L.p.ratio<L.sv.sp*7){L.ms.pop();L.count--}}
-    L.ms.forEach((m,mi)=>{if(m.o)n=m.o.n;
-      out.push({page:L.p.n,x:m.x,x1:(L.ms[mi+1]||{}).x??L.sv.right??.97,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown,rest:m.rest,
-        label:m.len>1?`${n}–${n+m.len-1}`:m.unknown?`${n}–?`:`${n}`,fixed:!!m.o||m.fixed});
-      n+=m.len})
-  });
+    const g=F[j+1];
+    if(f.maybe&&g.a&&g.a.text&&g.a.v===n){f.skip=true;return}
+    out.push({page:L.p.n,x:m.x,x1:(L.ms[mi+1]||{}).x??L.sv.right??.97,y:L.sv.top,sp:L.sv.sp||(L.sv.bot-L.sv.top)/4,n,len:m.len,first:m.x===L.sv.starts[0],shown:m.shown||!!(f.c.length&&!f.c.some(a=>a.v===n)),rest:m.rest,
+      label:m.len>1?`${n}–${n+m.len-1}`:m.unknown?`${n}–?`:`${n}`,fixed:!!m.o||m.fixed});
+    n+=m.len});
   return out;
 }
 function barFix(){const m=marks(true);m.bars=m.bars||{};for(const k of ['add','del','set','rest'])m.bars[k]=m.bars[k]||[];return m.bars}
